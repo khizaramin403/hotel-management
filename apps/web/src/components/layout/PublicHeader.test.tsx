@@ -74,4 +74,39 @@ describe("PublicHeader logout", () => {
     expect(queryClient.getQueryData(["rooms", "list"])).toBeUndefined();
     expect(document.cookie).not.toContain("mock_role=guest");
   });
+
+  it("activates Facilities/Contact nav state and scrolls to matching sections on click", () => {
+    const store = makeStore();
+    const queryClient = new QueryClient();
+    const facilitiesEl = document.createElement("section");
+    facilitiesEl.id = "facilities";
+    const scrollIntoViewMock = vi.fn();
+    facilitiesEl.scrollIntoView = scrollIntoViewMock;
+    document.body.appendChild(facilitiesEl);
+
+    try {
+      render(
+        <Provider store={store}>
+          <QueryClientProvider client={queryClient}>
+            <AntdProvider>
+              <PublicHeader />
+            </AntdProvider>
+          </QueryClientProvider>
+        </Provider>,
+      );
+
+      const facilitiesLink = screen.getByRole("link", { name: "Facilities" });
+      const roomsLink = screen.getByRole("link", { name: "Rooms" });
+      expect(roomsLink.getAttribute("aria-current")).toBe("page");
+      expect(facilitiesLink.getAttribute("aria-current")).toBeNull();
+
+      fireEvent.click(facilitiesLink);
+
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+      expect(facilitiesLink.getAttribute("aria-current")).toBe("page");
+      expect(roomsLink.getAttribute("aria-current")).toBeNull();
+    } finally {
+      facilitiesEl.remove();
+    }
+  });
 });

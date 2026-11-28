@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { HeroSearchCard, HeroSearchCardFallback } from "@/features/rooms/components/HeroSearchCard";
+import { HomeContactSection } from "@/features/rooms/components/HomeContactSection";
+import { HomeFacilitiesSection } from "@/features/rooms/components/HomeFacilitiesSection";
 import { HomeHero } from "@/features/rooms/components/HomeHero";
 import { HomeRoomsSection } from "@/features/rooms/components/HomeRoomsSection";
 import { RoomGrid } from "@/features/rooms/components/RoomGrid";
@@ -22,6 +24,8 @@ export default function HomePage() {
           <HomeRoomsSection />
         </Suspense>
       </section>
+      <HomeFacilitiesSection />
+      <HomeContactSection />
     </>
   );
 }

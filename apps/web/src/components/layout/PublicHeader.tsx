@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,11 +18,28 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuthStatus, selectAuthUser } from "@/store/slices/authSlice";
 import { getUserInitials, performClientLogout } from "./layoutUtils";
 
-function isPublicNavActive(route: string, pathname: string): boolean {
+function isPublicNavActive(route: string, pathname: string, hash: string): boolean {
   if (route === "/") {
-    return pathname === "/" || pathname.startsWith("/rooms/");
+    return (
+      (pathname === "/" && hash !== "#facilities" && hash !== "#contact") ||
+      pathname.startsWith("/rooms/")
+    );
+  }
+  if (route.startsWith("/#")) {
+    return pathname === "/" && hash === route.slice(1);
   }
   return pathname === route;
+}
+
+function getScrollBehavior(): ScrollBehavior {
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return "auto";
+  }
+  return "smooth";
 }
 
 export function PublicHeader() {
@@ -33,7 +50,51 @@ export function PublicHeader() {
   const user = useAppSelector(selectAuthUser);
   const authStatus = useAppSelector(selectAuthStatus);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState("");
   const mobileDrawerTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const syncHash = () => {
+      setActiveHash(window.location.hash);
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [pathname]);
+
+  const handlePublicNavClick = (route: string, closeDrawer = false) => {
+    if (closeDrawer) {
+      setDrawerOpen(false);
+    }
+
+    if (route === "/") {
+      setActiveHash("");
+      return;
+    }
+
+    if (!route.startsWith("/#")) {
+      return;
+    }
+
+    const hash = route.slice(1);
+    const targetId = hash.slice(1);
+    setActiveHash(hash);
+
+    if (pathname === "/") {
+      const scrollToTarget = () => {
+        const element = document.getElementById(targetId);
+        if (element && typeof element.scrollIntoView === "function") {
+          element.scrollIntoView({ behavior: getScrollBehavior(), block: "start" });
+        }
+      };
+
+      if (closeDrawer) {
+        window.setTimeout(scrollToTarget, 0);
+      } else {
+        scrollToTarget();
+      }
+    }
+  };
 
   const isAuthPending = authStatus === "idle" || authStatus === "loading";
 
@@ -83,6 +144,7 @@ export function PublicHeader() {
         <div className="flex items-center gap-8">
           <Link
             href="/"
+            onClick={() => handlePublicNavClick("/")}
             className="font-serif text-[22px] font-semibold leading-[28px] tracking-[-0.01em] text-ink no-underline"
           >
             Grand Hotel
@@ -90,12 +152,13 @@ export function PublicHeader() {
 
           <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
             {PUBLIC_NAV_ITEMS.map((item) => {
-              const active = isPublicNavActive(item.route, pathname);
+              const active = isPublicNavActive(item.route, pathname, activeHash);
               return (
                 <Link
                   key={item.route}
                   href={item.route}
                   aria-current={active ? "page" : undefined}
+                  onClick={() => handlePublicNavClick(item.route)}
                   className={`border-b-2 py-1 font-sans text-[14px] font-medium leading-[22px] no-underline transition-colors ${
                     active
                       ? "border-green-600 text-green-600"
@@ -173,13 +236,13 @@ export function PublicHeader() {
       >
         <nav aria-label="Mobile" className="flex flex-col gap-1">
           {PUBLIC_NAV_ITEMS.map((item) => {
-            const active = isPublicNavActive(item.route, pathname);
+            const active = isPublicNavActive(item.route, pathname, activeHash);
             return (
               <Link
                 key={item.route}
                 href={item.route}
                 aria-current={active ? "page" : undefined}
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => handlePublicNavClick(item.route, true)}
                 className={`flex min-h-[44px] items-center rounded-md px-3 font-sans text-[14px] font-medium no-underline ${
                   active ? "bg-green-50 text-green-600" : "text-ink hover:bg-canvas"
                 }`}
