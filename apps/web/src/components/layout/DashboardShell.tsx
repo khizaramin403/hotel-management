@@ -11,16 +11,7 @@ import {
   MenuOutlined,
   MenuUnfoldOutlined,
 } from "@ant-design/icons";
-import {
-  Avatar,
-  Button,
-  Drawer,
-  Dropdown,
-  Layout,
-  Menu,
-  Tooltip,
-  type MenuProps,
-} from "antd";
+import { Avatar, Button, Drawer, Dropdown, Layout, Menu, Tooltip, type MenuProps } from "antd";
 import { NotificationBell } from "@/features/notifications";
 import {
   getDashboardNavItems,
@@ -64,7 +55,6 @@ export function DashboardShell({ children }: DashboardShellProps) {
       key: item.route,
       icon: <Icon className="text-[20px]" aria-hidden="true" />,
       label: <Link href={item.route}>{item.label}</Link>,
-      title: item.label,
     };
   });
 
@@ -93,7 +83,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
   const renderBrandHeader = (collapsed: boolean) => (
     <div
-      className={`flex h-16 items-center border-b border-green-700 px-4 ${
+      className={`flex h-16 shrink-0 items-center border-b border-green-700 px-4 ${
         collapsed ? "justify-center" : "justify-start"
       }`}
     >
@@ -109,15 +99,16 @@ export function DashboardShell({ children }: DashboardShellProps) {
   );
 
   const renderSidebarNav = (collapsed: boolean, onNavigate?: () => void) => (
-    <div>
+    <div className="flex-1 overflow-y-auto overflow-x-hidden py-2">
       {!collapsed && navItems.length > 0 ? (
-        <div className="px-6 pt-5 pb-2 font-sans text-[12px] font-semibold uppercase tracking-[0.06em] text-green-300">
+        <div className="px-6 pt-3 pb-2 font-sans text-[12px] font-semibold uppercase tracking-[0.06em] text-green-300">
           {navItems[0].section}
         </div>
       ) : null}
       <Menu
         theme="dark"
         mode="inline"
+        inlineCollapsed={collapsed}
         selectedKeys={selectedKeys}
         items={menuItems}
         onClick={onNavigate}
@@ -126,19 +117,50 @@ export function DashboardShell({ children }: DashboardShellProps) {
     </div>
   );
 
+  const collapseToggleButton = (
+    <button
+      type="button"
+      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      onClick={() => dispatch(toggleSidebar())}
+      className={`flex h-10 w-full cursor-pointer items-center rounded-md border-0 bg-transparent text-[#B7C7C2] transition-colors duration-[120ms] hover:bg-white/10 hover:text-neutral-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-0 ${
+        sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3"
+      }`}
+    >
+      {sidebarCollapsed ? (
+        <MenuUnfoldOutlined className="text-[18px]" aria-hidden="true" />
+      ) : (
+        <>
+          <MenuFoldOutlined className="text-[18px]" aria-hidden="true" />
+          <span className="font-sans text-[14px] font-medium leading-[20px]">Collapse</span>
+        </>
+      )}
+    </button>
+  );
+
   return (
-    <Layout className="min-h-screen bg-canvas">
-      <Sider
-        width={240}
-        collapsedWidth={72}
-        collapsible
-        collapsed={sidebarCollapsed}
-        trigger={null}
-        className="hidden lg:block"
-      >
-        {renderBrandHeader(sidebarCollapsed)}
-        {renderSidebarNav(sidebarCollapsed)}
-      </Sider>
+    <Layout className="!min-h-screen bg-canvas">
+      <div className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 lg:self-start">
+        <Sider
+          width={240}
+          collapsedWidth={72}
+          collapsible
+          collapsed={sidebarCollapsed}
+          trigger={null}
+          className="dashboard-sider h-full !bg-green-800"
+        >
+          {renderBrandHeader(sidebarCollapsed)}
+          {renderSidebarNav(sidebarCollapsed)}
+          <div className="shrink-0 border-t border-green-700 p-2">
+            {sidebarCollapsed ? (
+              <Tooltip title="Expand sidebar" placement="right">
+                {collapseToggleButton}
+              </Tooltip>
+            ) : (
+              collapseToggleButton
+            )}
+          </div>
+        </Sider>
+      </div>
 
       <Drawer
         placement="left"
@@ -156,7 +178,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           <span className="font-serif text-[20px] font-semibold text-neutral-0">Grand Hotel</span>
         }
         rootClassName="dashboard-nav-drawer"
-        styles={{ body: { padding: 0 } }}
+        styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
       >
         {renderSidebarNav(false, () => dispatch(setMobileMenuOpen(false)))}
       </Drawer>
@@ -164,32 +186,18 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <Layout className="min-w-0 bg-canvas">
         <Header className="flex h-16 items-center justify-between border-b border-line !px-4 lg:!px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Tooltip title="Open navigation menu">
-              <Button
-                ref={mobileMenuTriggerRef}
-                type="text"
-                icon={<MenuOutlined className="text-[24px]" aria-hidden="true" />}
-                aria-label="Open navigation menu"
-                className="min-h-[44px] min-w-[44px] lg:hidden"
-                onClick={() => dispatch(setMobileMenuOpen(true))}
-              />
-            </Tooltip>
-
-            <Tooltip title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
-              <Button
-                type="text"
-                icon={
-                  sidebarCollapsed ? (
-                    <MenuUnfoldOutlined className="text-[18px]" aria-hidden="true" />
-                  ) : (
-                    <MenuFoldOutlined className="text-[18px]" aria-hidden="true" />
-                  )
-                }
-                aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className="hidden min-h-[40px] min-w-[40px] lg:inline-flex"
-                onClick={() => dispatch(toggleSidebar())}
-              />
-            </Tooltip>
+            <div className="lg:hidden">
+              <Tooltip title="Open navigation menu">
+                <Button
+                  ref={mobileMenuTriggerRef}
+                  type="text"
+                  icon={<MenuOutlined className="text-[24px]" aria-hidden="true" />}
+                  aria-label="Open navigation menu"
+                  className="min-h-[44px] min-w-[44px]"
+                  onClick={() => dispatch(setMobileMenuOpen(true))}
+                />
+              </Tooltip>
+            </div>
 
             <h3 className="m-0 truncate font-serif text-[20px] font-medium leading-[28px] text-ink md:text-[22px] md:leading-[30px]">
               {pageTitle}
@@ -226,7 +234,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
         </Header>
 
         <Content className="min-w-0 flex-1 bg-canvas">
-          <div className="mx-auto w-full max-w-[1440px] p-4 lg:p-6">{children}</div>
+          <div key={pathname} className="page-fade-in mx-auto w-full max-w-[1440px] p-4 lg:p-6">
+            {children}
+          </div>
         </Content>
       </Layout>
     </Layout>

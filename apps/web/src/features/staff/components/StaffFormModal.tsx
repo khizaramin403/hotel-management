@@ -136,13 +136,46 @@ export function StaffFormModal({ onClose }: StaffFormModalProps) {
   return (
     <Modal
       open
+      centered
       width={520}
       className="staff-form-modal !max-w-[calc(100vw-32px)]"
+      styles={{
+        body: {
+          maxHeight: "calc(100vh - 210px)",
+          overflowY: "auto",
+          paddingRight: 4,
+        },
+        footer: {
+          marginTop: 16,
+          paddingTop: 12,
+          borderTop: "1px solid #E7E5DF",
+        },
+      }}
       onCancel={handleClose}
       closable={!isSubmitting}
       maskClosable={!isSubmitting}
       keyboard={!isSubmitting}
-      footer={null}
+      footer={
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button
+            disabled={isSubmitting}
+            onClick={handleClose}
+            className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="primary"
+            loading={isSubmitting}
+            onClick={() => {
+              void handleSubmit(handleValidSubmit, handleInvalidSubmit)();
+            }}
+            className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
+          >
+            Save
+          </Button>
+        </div>
+      }
       destroyOnHidden
       title={
         <span className="font-serif text-[22px] font-medium leading-[30px] text-ink">
@@ -270,24 +303,6 @@ export function StaffFormModal({ onClose }: StaffFormModalProps) {
             At least 8 characters with a letter and a number.
           </p>
           <FieldError id="staff-form-password-error" message={errors.password?.message} />
-        </div>
-
-        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-          <Button
-            disabled={isSubmitting}
-            onClick={handleClose}
-            className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="primary"
-            htmlType="submit"
-            loading={isSubmitting}
-            className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
-          >
-            Save
-          </Button>
         </div>
       </form>
     </Modal>

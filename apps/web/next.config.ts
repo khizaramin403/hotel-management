@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
     "192.168.*.*",
     "10.*.*.*",
   ],
+  experimental: {
+    optimizePackageImports: ["antd", "@ant-design/icons", "recharts"],
+  },
 };
 
 export default nextConfig;

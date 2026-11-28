@@ -15,7 +15,7 @@ export function StatusTag({ status, kind, className = "" }: StatusTagProps) {
   return (
     <Tag
       bordered={false}
-      className={`m-0 inline-flex h-6 items-center gap-1 rounded-sm border-0 px-2 font-sans text-[12px] font-medium leading-[18px] ${style.bgClass} ${style.textClass} ${className}`.trim()}
+      className={`hotel-status-tag m-0 inline-flex h-6 items-center gap-1.5 rounded-sm border-0 px-2 font-sans text-[12px] font-medium leading-[18px] ${style.bgClass} ${style.textClass} ${className}`.trim()}
     >
       <span
         aria-hidden="true"

@@ -3,13 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExclamationCircleOutlined } from "@ant-design/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  ERROR_CODE,
-  ROOM_TYPES,
-  type Room,
-  type RoomDetail,
-  type RoomType,
-} from "@hotel/shared";
+import { ERROR_CODE, ROOM_TYPES, type Room, type RoomDetail, type RoomType } from "@hotel/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, InputNumber, Modal, Popconfirm, Select, Skeleton, Switch } from "antd";
 import { Controller, useForm, type FieldErrors } from "react-hook-form";
@@ -223,8 +217,7 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
       const apiError = normalizeApiError(error);
 
       if (apiError.status === 409 || apiError.code === ERROR_CODE.ROOM_NUMBER_TAKEN) {
-        const duplicateMessage =
-          apiError.message || "A room with this number already exists.";
+        const duplicateMessage = apiError.message || "A room with this number already exists.";
         setError("number", {
           type: "server",
           message: duplicateMessage,
@@ -253,16 +246,77 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
     scrollToFirstFieldError(fieldErrors);
   };
 
+  const modalFooter =
+    isLoadingEditDetail || isDetailLoadFailure ? (
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Button onClick={requestClose} className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto">
+          Cancel
+        </Button>
+      </div>
+    ) : (
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Popconfirm
+          title="Discard changes?"
+          description="Your unsaved changes will be lost."
+          okText="Discard"
+          cancelText="Keep"
+          okButtonProps={{ danger: true }}
+          open={discardConfirmOpen}
+          onConfirm={handleConfirmDiscard}
+          onCancel={() => setDiscardConfirmOpen(false)}
+          onOpenChange={(nextOpen) => {
+            setDiscardConfirmOpen(nextOpen && isDirty);
+          }}
+        >
+          <Button
+            disabled={isSubmitting}
+            onClick={() => {
+              if (!isDirty) {
+                onClose();
+              }
+            }}
+            className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
+          >
+            Cancel
+          </Button>
+        </Popconfirm>
+
+        <Button
+          type="primary"
+          loading={isSubmitting}
+          onClick={() => {
+            void handleSubmit(handleValidSubmit, handleInvalidSubmit)();
+          }}
+          className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
+        >
+          Save
+        </Button>
+      </div>
+    );
+
   return (
     <Modal
       open
+      centered
       width={520}
       className="room-form-modal !max-w-[calc(100vw-32px)]"
+      styles={{
+        body: {
+          maxHeight: "calc(100vh - 210px)",
+          overflowY: "auto",
+          paddingRight: 4,
+        },
+        footer: {
+          marginTop: 16,
+          paddingTop: 12,
+          borderTop: "1px solid #E7E5DF",
+        },
+      }}
       onCancel={requestClose}
       closable={!isSubmitting}
       maskClosable={!isSubmitting}
       keyboard={!isSubmitting}
-      footer={null}
+      footer={modalFooter}
       destroyOnHidden
       title={
         <span className="font-serif text-[22px] font-medium leading-[30px] text-ink">
@@ -273,14 +327,9 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
       {isLoadingEditDetail ? (
         <div role="status" aria-busy="true" aria-label="Loading room details" className="py-2">
           <Skeleton active paragraph={{ rows: 7 }} />
-          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button onClick={requestClose} className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto">
-              Cancel
-            </Button>
-          </div>
         </div>
       ) : isDetailLoadFailure ? (
-        <div className="space-y-6 pt-2">
+        <div className="pt-2">
           <ErrorState
             variant="alert"
             title="Could not load room details"
@@ -289,11 +338,6 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
               void refetchDetail();
             }}
           />
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button onClick={requestClose} className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto">
-              Cancel
-            </Button>
-          </div>
         </div>
       ) : (
         <form
@@ -483,17 +527,12 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
                   placeholder="Quiet room with courtyard view and workspace."
                   status={errors.description ? "error" : undefined}
                   aria-invalid={Boolean(errors.description)}
-                  aria-describedby={
-                    errors.description ? "room-form-description-error" : undefined
-                  }
+                  aria-describedby={errors.description ? "room-form-description-error" : undefined}
                   className="min-h-[96px] !resize-y font-sans !text-[16px] md:!text-[14px]"
                 />
               )}
             />
-            <FieldError
-              id="room-form-description-error"
-              message={errors.description?.message}
-            />
+            <FieldError id="room-form-description-error" message={errors.description?.message} />
           </div>
 
           <ImageUploader
@@ -533,43 +572,6 @@ export function RoomFormModal({ mode, onClose }: RoomFormModalProps) {
               />
             </div>
           ) : null}
-
-          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-            <Popconfirm
-              title="Discard changes?"
-              description="Your unsaved changes will be lost."
-              okText="Discard"
-              cancelText="Keep"
-              okButtonProps={{ danger: true }}
-              open={discardConfirmOpen}
-              onConfirm={handleConfirmDiscard}
-              onCancel={() => setDiscardConfirmOpen(false)}
-              onOpenChange={(nextOpen) => {
-                setDiscardConfirmOpen(nextOpen && isDirty);
-              }}
-            >
-              <Button
-                disabled={isSubmitting}
-                onClick={() => {
-                  if (!isDirty) {
-                    onClose();
-                  }
-                }}
-                className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
-              >
-                Cancel
-              </Button>
-            </Popconfirm>
-
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={isSubmitting}
-              className="min-h-[44px] w-full sm:min-h-[40px] sm:w-auto sm:min-w-[88px]"
-            >
-              Save
-            </Button>
-          </div>
         </form>
       )}
     </Modal>

@@ -224,4 +224,22 @@ describe("LoginForm", () => {
     expect(queryClient.getQueryData(["rooms", "list"])).toBeUndefined();
     expect(document.cookie).not.toContain("mock_role=guest");
   });
+
+  it("keeps the submit button in loading state while redirecting after successful login", async () => {
+    const { store } = renderLoginForm();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "admin@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "Passw0rd!123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    await waitFor(() => {
+      expect(store.getState().auth.status).toBe("authenticated");
+      expect(mockReplace).toHaveBeenCalledWith("/dashboard");
+      expect(screen.getByRole("button", { name: /Signing in\.\.\./ })).toBeDefined();
+    });
+  });
 });

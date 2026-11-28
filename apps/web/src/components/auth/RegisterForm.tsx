@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,6 +20,8 @@ export function RegisterForm() {
   const searchParams = useSearchParams();
   const { message } = App.useApp();
   const [formError, setFormError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [isNavigating, startTransition] = useTransition();
 
   const nextParam = searchParams.get("next");
 
@@ -39,6 +41,8 @@ export function RegisterForm() {
     },
   });
 
+  const isBusy = isSubmitting || isRedirecting || isNavigating;
+
   const onSubmit = async (values: RegisterInput) => {
     setFormError(null);
 
@@ -49,8 +53,12 @@ export function RegisterForm() {
       if (nextParam) {
         loginQuery.set("next", nextParam);
       }
-      router.push(`/login?${loginQuery.toString()}`);
+      setIsRedirecting(true);
+      startTransition(() => {
+        router.push(`/login?${loginQuery.toString()}`);
+      });
     } catch (error: unknown) {
+      setIsRedirecting(false);
       const apiError = normalizeApiError(error);
 
       if (apiError.status === 409 || apiError.code === "EMAIL_TAKEN") {
@@ -82,7 +90,11 @@ export function RegisterForm() {
       formTitle="Create account"
       formSubtitle="Fill in your details to register."
     >
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className={`page-fade-in space-y-4 transition-opacity duration-[120ms] ${isBusy ? "opacity-80" : "opacity-100"}`}
+      >
         <AuthFormField
           control={control}
           name="name"
@@ -122,8 +134,12 @@ export function RegisterForm() {
         {formError ? <Alert type="error" showIcon message={formError} className="w-full" /> : null}
 
         <div className="pt-2">
-          <Button type="primary" htmlType="submit" size="large" block loading={isSubmitting}>
-            Create account
+          <Button type="primary" htmlType="submit" size="large" block loading={isBusy}>
+            {isRedirecting || isNavigating
+              ? "Redirecting..."
+              : isSubmitting
+                ? "Creating account..."
+                : "Create account"}
           </Button>
         </div>
       </form>

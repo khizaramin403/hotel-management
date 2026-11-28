@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@hotel/shared";
 import { Alert, Button } from "antd";
 import { useForm } from "react-hook-form";
-import { normalizeApiError } from "@/lib/api/errors";
 import { login } from "@/lib/api/endpoints/auth";
+import { normalizeApiError } from "@/lib/api/errors";
 import { resolvePostLoginRedirect } from "@/lib/navigation";
 import { useAppDispatch } from "@/store/hooks";
 import { setAuthUser } from "@/store/slices/authSlice";
@@ -23,6 +23,8 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
   const [formError, setFormError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [isNavigating, startTransition] = useTransition();
 
   const nextParam = searchParams.get("next");
   const isRegistered = searchParams.get("registered") === "1";
@@ -42,6 +44,8 @@ export function LoginForm() {
     },
   });
 
+  const isBusy = isSubmitting || isRedirecting || isNavigating;
+
   const onSubmit = async (values: LoginInput) => {
     setFormError(null);
 
@@ -49,8 +53,12 @@ export function LoginForm() {
       const user = await login(values);
       dispatch(setAuthUser(user));
       const destination = resolvePostLoginRedirect(user.role, nextParam);
-      router.replace(destination);
+      setIsRedirecting(true);
+      startTransition(() => {
+        router.replace(destination);
+      });
     } catch (error: unknown) {
+      setIsRedirecting(false);
       const apiError = normalizeApiError(error);
 
       if (apiError.status === 401 || apiError.code === "UNAUTHENTICATED") {
@@ -88,7 +96,11 @@ export function LoginForm() {
         />
       ) : null}
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className={`page-fade-in space-y-4 transition-opacity duration-[120ms] ${isBusy ? "opacity-80" : "opacity-100"}`}
+      >
         <AuthFormField
           control={control}
           name="email"
@@ -116,8 +128,12 @@ export function LoginForm() {
         {formError ? <Alert type="error" showIcon message={formError} className="w-full" /> : null}
 
         <div className="pt-2">
-          <Button type="primary" htmlType="submit" size="large" block loading={isSubmitting}>
-            Log in
+          <Button type="primary" htmlType="submit" size="large" block loading={isBusy}>
+            {isRedirecting || isNavigating
+              ? "Signing in..."
+              : isSubmitting
+                ? "Logging in..."
+                : "Log in"}
           </Button>
         </div>
       </form>

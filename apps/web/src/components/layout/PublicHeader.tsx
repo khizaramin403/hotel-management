@@ -207,16 +207,18 @@ export function PublicHeader() {
             </Button>
           )}
 
-          <Tooltip title="Open navigation menu">
-            <Button
-              ref={mobileDrawerTriggerRef}
-              type="text"
-              icon={<MenuOutlined className="text-[24px]" aria-hidden="true" />}
-              aria-label="Open navigation menu"
-              className="min-h-[44px] min-w-[44px] md:hidden"
-              onClick={() => setDrawerOpen(true)}
-            />
-          </Tooltip>
+          <div className="md:hidden">
+            <Tooltip title="Open navigation menu">
+              <Button
+                ref={mobileDrawerTriggerRef}
+                type="text"
+                icon={<MenuOutlined className="text-[24px]" aria-hidden="true" />}
+                aria-label="Open navigation menu"
+                className="min-h-[44px] min-w-[44px]"
+                onClick={() => setDrawerOpen(true)}
+              />
+            </Tooltip>
+          </div>
         </div>
       </div>
 
