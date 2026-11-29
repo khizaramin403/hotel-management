@@ -16,12 +16,14 @@
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f postgres redis",
     "check:env": "tsx scripts/check-env.ts",
+    "seed:auth": "tsx scripts/seed-auth.ts",
     "dev:gateway": "pnpm --filter @hotel/dev-gateway dev",
     "dev:services": "concurrently --names gateway,auth -c cyan,green \"pnpm dev:gateway\" \"pnpm --filter @hotel/auth-service dev\""
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",
+    "argon2": "^0.45.2",
     "concurrently": "^10.0.7",
     "cross-env": "^10.1.0",
     "eslint": "^10.15.0",
