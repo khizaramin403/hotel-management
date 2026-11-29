@@ -45,3 +45,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-28 | STEP 3.13 | manual check passed: guest, staff, and admin pages, chat, call, notifications
 2026-11-28 | STEP 4.1 | Added Postgres 16 and Redis 7 Docker Compose setup, .env.example/.env, root DB scripts, and scripts/check-env.ts verification
 2026-11-29 | STEP 4.2 | Created @hotel/dev-gateway API and WebSocket proxy with /internal blocking, x-request-id and Pino logging, aggregated /health check, root dev scripts, and Vitest tests
+2026-11-29 | STEP 4.3 | Created @hotel/service-kit with Express 5 request augmentation, Pino logger, AppError hierarchy, error/validate/auth/security middlewares, Postgres/Redis/env/health/shutdown helpers, tsup dual build, and 16 Jest tests
