@@ -93,6 +93,7 @@ describe("room-service app scaffold", () => {
       DATABASE_URL: "postgres://user:pass@localhost:5432/hotel",
       REDIS_URL: "redis://localhost:6379",
       JWT_ACCESS_SECRET: "a-very-long-secret-for-env-parsing",
+      INTERNAL_KEY: "internal-test-key-123456",
     });
 
     expect(parsed.port).toBe(4002);

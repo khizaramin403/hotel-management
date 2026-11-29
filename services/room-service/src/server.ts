@@ -20,6 +20,7 @@ function start(): void {
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    internalKey: env.INTERNAL_KEY,
     imageBaseUrl: env.IMAGE_BASE_URL,
     isProduction: env.NODE_ENV === "production",
   });

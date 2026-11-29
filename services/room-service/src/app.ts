@@ -14,8 +14,11 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
+import { createRoomController } from "./controllers/roomController";
 import type { DbExecutor } from "./models/types";
 import { createRoomRouter } from "./routes/index";
+import { createInternalRoomRouter } from "./routes/internal";
+import { createRoomService } from "./services/roomService";
 
 export interface RoomAppOptions {
   db?: DbExecutor;
@@ -25,6 +28,7 @@ export interface RoomAppOptions {
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
   jwtAccessSecret?: string;
+  internalKey?: string;
   imageBaseUrl?: string;
   isProduction?: boolean;
 }
@@ -86,15 +90,28 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
+    const roomService = createRoomService(options.db, {
+      imageBaseUrl: options.imageBaseUrl,
+      redis: options.redis,
+      logger,
+      cachePrefix: options.cachePrefix,
+    });
+    const roomController = createRoomController(roomService, {
+      isProduction: options.isProduction,
+    });
+
     app.use(
       "/api/v1/rooms",
       createRoomRouter(options.db, {
         accessSecret: options.jwtAccessSecret,
-        imageBaseUrl: options.imageBaseUrl,
-        redis: options.redis,
-        logger,
-        cachePrefix: options.cachePrefix,
-        isProduction: options.isProduction,
+        controller: roomController,
+      }),
+    );
+    app.use(
+      "/internal/rooms",
+      createInternalRoomRouter(options.db, {
+        internalKey: options.internalKey,
+        controller: roomController,
       }),
     );
   }

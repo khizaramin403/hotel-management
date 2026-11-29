@@ -1,5 +1,14 @@
-import { NotFoundError, type Logger } from "@hotel/service-kit";
-import type { PaginationMeta, Role, Room, RoomDetail, RoomsQuery } from "@hotel/shared";
+import { ConflictError, NotFoundError, ValidationError, type Logger } from "@hotel/service-kit";
+import {
+  ERROR_CODE,
+  type CreateRoomInput,
+  type PaginationMeta,
+  type Role,
+  type Room,
+  type RoomDetail,
+  type RoomsQuery,
+  type UpdateRoomInput,
+} from "@hotel/shared";
 import type Redis from "ioredis";
 import { roomModel, type ListRoomsFilters, type RoomLookupOptions } from "../models/roomModel";
 import type { DbExecutor } from "../models/types";
@@ -10,6 +19,8 @@ import {
   type RoomCache,
 } from "./cache";
 
+const MAX_ROOM_CAPACITY = 8;
+
 export type CacheStatus = "HIT" | "MISS";
 
 export interface RoomServiceRoomRepo {
@@ -18,6 +29,21 @@ export interface RoomServiceRoomRepo {
     filters?: ListRoomsFilters,
   ): Promise<{ items: Room[]; meta: PaginationMeta }>;
   findById(db: DbExecutor, id: number, options?: RoomLookupOptions): Promise<RoomDetail | null>;
+  findSummaryById(db: DbExecutor, id: number, options?: RoomLookupOptions): Promise<Room | null>;
+  findByNumber(
+    db: DbExecutor,
+    number: string,
+    options?: { imageBaseUrl?: string },
+  ): Promise<Room | null>;
+  create(db: DbExecutor, input: CreateRoomInput): Promise<RoomDetail>;
+  update(
+    db: DbExecutor,
+    id: number,
+    input: UpdateRoomInput,
+    options?: { imageBaseUrl?: string },
+  ): Promise<RoomDetail | null>;
+  softDelete(db: DbExecutor, id: number): Promise<boolean>;
+  countActive(db: DbExecutor): Promise<number>;
 }
 
 export interface RoomServiceOptions {
@@ -43,7 +69,30 @@ export interface RoomDetailResult {
 export interface RoomService {
   listRooms(query: RoomsQuery, callerRole?: Role): Promise<RoomListResult>;
   getRoomById(id: number, callerRole?: Role): Promise<RoomDetailResult>;
+  getInternalRoomById(id: number): Promise<Room>;
+  countActiveRooms(): Promise<number>;
+  createRoom(input: CreateRoomInput): Promise<RoomDetail>;
+  updateRoom(id: number, input: UpdateRoomInput): Promise<RoomDetail>;
+  deleteRoom(id: number): Promise<void>;
   invalidateRooms(): Promise<number>;
+}
+
+function isUniqueViolationError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
+}
+
+function assertCapacityWithinBounds(capacity: number | undefined): void {
+  if (capacity !== undefined && capacity > MAX_ROOM_CAPACITY) {
+    throw new ValidationError(
+      [{ field: "capacity", message: `Capacity must be at most ${MAX_ROOM_CAPACITY}` }],
+      "Invalid input",
+    );
+  }
 }
 
 /** Creates the room business-logic service using the provided database executor, repository, and cache. */
@@ -171,6 +220,107 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
         room,
         cacheStatus: "MISS",
       };
+    },
+
+    async getInternalRoomById(id: number): Promise<Room> {
+      const room = await rooms.findSummaryById(db, id, {
+        includeInactive: true,
+        imageBaseUrl,
+      });
+
+      if (!room) {
+        throw new NotFoundError("Room not found");
+      }
+
+      return room;
+    },
+
+    countActiveRooms(): Promise<number> {
+      return rooms.countActive(db);
+    },
+
+    async createRoom(input: CreateRoomInput): Promise<RoomDetail> {
+      assertCapacityWithinBounds(input.capacity);
+
+      const normalizedNumber = input.number.trim();
+      const existing = await rooms.findByNumber(db, normalizedNumber, { imageBaseUrl });
+      if (existing) {
+        throw new ConflictError(
+          "A room with this number already exists",
+          ERROR_CODE.ROOM_NUMBER_TAKEN,
+        );
+      }
+
+      let created: RoomDetail;
+      try {
+        created = await rooms.create(db, {
+          ...input,
+          number: normalizedNumber,
+        });
+      } catch (error: unknown) {
+        if (isUniqueViolationError(error)) {
+          throw new ConflictError(
+            "A room with this number already exists",
+            ERROR_CODE.ROOM_NUMBER_TAKEN,
+          );
+        }
+        throw error;
+      }
+
+      await cache.invalidateRooms();
+      return created;
+    },
+
+    async updateRoom(id: number, input: UpdateRoomInput): Promise<RoomDetail> {
+      assertCapacityWithinBounds(input.capacity);
+
+      const existing = await rooms.findById(db, id, {
+        includeInactive: true,
+        imageBaseUrl,
+      });
+      if (!existing) {
+        throw new NotFoundError("Room not found");
+      }
+
+      if (input.number !== undefined) {
+        const normalizedNumber = input.number.trim();
+        const duplicate = await rooms.findByNumber(db, normalizedNumber, { imageBaseUrl });
+        if (duplicate && duplicate.id !== id) {
+          throw new ConflictError(
+            "A room with this number already exists",
+            ERROR_CODE.ROOM_NUMBER_TAKEN,
+          );
+        }
+      }
+
+      let updated: RoomDetail | null;
+      try {
+        updated = await rooms.update(db, id, input, { imageBaseUrl });
+      } catch (error: unknown) {
+        if (isUniqueViolationError(error)) {
+          throw new ConflictError(
+            "A room with this number already exists",
+            ERROR_CODE.ROOM_NUMBER_TAKEN,
+          );
+        }
+        throw error;
+      }
+
+      if (!updated) {
+        throw new NotFoundError("Room not found");
+      }
+
+      await cache.invalidateRooms();
+      return updated;
+    },
+
+    async deleteRoom(id: number): Promise<void> {
+      const deleted = await rooms.softDelete(db, id);
+      if (!deleted) {
+        throw new NotFoundError("Room not found");
+      }
+
+      await cache.invalidateRooms();
     },
 
     invalidateRooms(): Promise<number> {

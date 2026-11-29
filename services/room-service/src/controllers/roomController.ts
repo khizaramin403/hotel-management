@@ -1,11 +1,16 @@
-import { ok } from "@hotel/service-kit";
-import type { IdParam, RoomsQuery } from "@hotel/shared";
+import { created, ok } from "@hotel/service-kit";
+import type { CreateRoomInput, IdParam, RoomsQuery, UpdateRoomInput } from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { RoomService } from "../services/roomService";
 
 export interface RoomController {
   listRooms(req: Request, res: Response): Promise<void>;
   getRoom(req: Request, res: Response): Promise<void>;
+  createRoom(req: Request, res: Response): Promise<void>;
+  updateRoom(req: Request, res: Response): Promise<void>;
+  deleteRoom(req: Request, res: Response): Promise<void>;
+  getInternalRoom(req: Request, res: Response): Promise<void>;
+  getActiveCount(req: Request, res: Response): Promise<void>;
 }
 
 export interface RoomControllerOptions {
@@ -36,6 +41,36 @@ export function createRoomController(
         res.setHeader("x-cache", result.cacheStatus);
       }
       ok(res, result.room);
+    },
+
+    async createRoom(req: Request, res: Response): Promise<void> {
+      const input = req.body as CreateRoomInput;
+      const room = await roomService.createRoom(input);
+      created(res, room);
+    },
+
+    async updateRoom(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      const input = req.body as UpdateRoomInput;
+      const room = await roomService.updateRoom(id, input);
+      ok(res, room);
+    },
+
+    async deleteRoom(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      await roomService.deleteRoom(id);
+      res.status(204).send();
+    },
+
+    async getInternalRoom(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      const room = await roomService.getInternalRoomById(id);
+      ok(res, room);
+    },
+
+    async getActiveCount(_req: Request, res: Response): Promise<void> {
+      const activeRooms = await roomService.countActiveRooms();
+      ok(res, { activeRooms });
     },
   };
 }

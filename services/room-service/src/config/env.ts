@@ -10,6 +10,7 @@ export const roomEnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(1),
+  INTERNAL_KEY: z.string().min(1),
   IMAGE_BASE_URL: z.string().min(1).default("/images"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
