@@ -47,3 +47,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-29 | STEP 4.2 | Created @hotel/dev-gateway API and WebSocket proxy with /internal blocking, x-request-id and Pino logging, aggregated /health check, root dev scripts, and Vitest tests
 2026-11-29 | STEP 4.3 | Created @hotel/service-kit with Express 5 request augmentation, Pino logger, AppError hierarchy, error/validate/auth/security middlewares, Postgres/Redis/env/health/shutdown helpers, tsup dual build, and 16 Jest tests
 2026-11-29 | STEP 4.4 | Created empty @hotel/auth-service Express 5 scaffold on port 3001 with security middleware, graceful shutdown, root dev:services entry, and 4 Supertest tests
+2026-11-29 | STEP 4.5 | Configured node-pg-migrate with schema auth migration 001 (users and refresh_tokens), parameterized userModel/refreshTokenModel, argon2 seed-auth script, and 7 transactional DB tests
