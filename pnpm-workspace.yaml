@@ -5,3 +5,4 @@ packages:
   - "infra/*"
 allowBuilds:
   esbuild: true
+  "@parcel/watcher": false
