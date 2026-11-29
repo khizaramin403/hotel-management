@@ -16,6 +16,7 @@ import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
 import type { DbExecutor } from "./models/types";
 import { createBookingRouter } from "./routes/index";
+import type { RoomClient } from "./services/roomClient";
 
 export interface BookingAppOptions {
   db?: DbExecutor;
@@ -27,6 +28,7 @@ export interface BookingAppOptions {
   internalKey?: string;
   paymentWebhookSecret?: string;
   roomServiceUrl?: string;
+  roomClient?: RoomClient;
   isProduction?: boolean;
 }
 
@@ -87,7 +89,16 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
-    app.use("/api/v1/bookings", createBookingRouter());
+    app.use(
+      "/api/v1/bookings",
+      createBookingRouter(options.db, {
+        accessSecret: options.jwtAccessSecret,
+        roomClient: options.roomClient,
+        roomServiceUrl: options.roomServiceUrl,
+        internalKey: options.internalKey,
+        logger,
+      }),
+    );
   }
   app.use(healthRouter("booking-service"));
   app.use(notFoundHandler);
