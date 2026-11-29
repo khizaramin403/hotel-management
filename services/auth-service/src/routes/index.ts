@@ -61,7 +61,7 @@ export function createAuthRouter(
     authController.login,
   );
   router.post("/refresh", limiters ? limiters.refreshLimiter : passThrough, authController.refresh);
-  router.post("/logout", authController.logout);
+  router.post("/logout", authenticateMiddleware, authController.logout);
   router.get("/me", authenticateMiddleware, authController.me);
 
   router.get(

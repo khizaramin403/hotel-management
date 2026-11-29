@@ -183,8 +183,10 @@ export function buildAuthOpenApiSpec(): JsonSchemaObject {
         post: {
           tags: ["Auth"],
           summary: "Revoke refresh token and clear auth cookies",
+          security: [{ cookieAuth: [] }],
           responses: {
             "204": { description: "Logged out and auth cookies cleared" },
+            "401": errorResponseRef("Unauthenticated or expired access token (TOKEN_EXPIRED)"),
             "429": errorResponseRef("Too many requests (RATE_LIMITED)"),
           },
         },

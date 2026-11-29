@@ -13,6 +13,7 @@ import {
   ACCESS_COOKIE_NAME,
   ACCESS_TOKEN_MAX_AGE_MS,
   getAccessCookieOptions,
+  getAuthCookieOptions,
   getRefreshCookieOptions,
   hashRefreshToken,
   REFRESH_COOKIE_NAME,
@@ -142,6 +143,27 @@ describe("tokenService", () => {
       maxAge: REFRESH_TOKEN_MAX_AGE_MS,
     });
     expect(getRefreshCookieOptions(true).secure).toBe(true);
+    expect(getAuthCookieOptions("access", false)).toEqual(getAccessCookieOptions(false));
+    expect(getAuthCookieOptions("refresh", true)).toEqual(getRefreshCookieOptions(true));
+  });
+
+  it("throws when JWT_ACCESS_SECRET is missing", () => {
+    const previous = process.env.JWT_ACCESS_SECRET;
+    process.env.JWT_ACCESS_SECRET = "";
+    try {
+      expect(() =>
+        signAccess(
+          { id: 1, role: "guest", name: "Guest", email: "guest@example.com" },
+          { accessSecret: "   " },
+        ),
+      ).toThrow("JWT_ACCESS_SECRET is not configured");
+    } finally {
+      if (previous === undefined) {
+        delete process.env.JWT_ACCESS_SECRET;
+      } else {
+        process.env.JWT_ACCESS_SECRET = previous;
+      }
+    }
   });
 });
 

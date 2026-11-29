@@ -199,9 +199,14 @@ describe("userModel and refreshTokenModel (transactional dev DB)", () => {
       tokenHash: "sha256-token-a1",
       expiresAt: futureDate,
     });
-    await refreshTokenModel.create(tx, {
+    const tokenA2 = await refreshTokenModel.create(tx, {
       userId: userA.id,
       tokenHash: "sha256-token-a2",
+      expiresAt: futureDate,
+    });
+    await refreshTokenModel.create(tx, {
+      userId: userA.id,
+      tokenHash: "sha256-token-a3",
       expiresAt: futureDate,
     });
     await refreshTokenModel.create(tx, {
@@ -217,6 +222,8 @@ describe("userModel and refreshTokenModel (transactional dev DB)", () => {
 
     expect(await refreshTokenModel.revoke(tx, "sha256-token-a1")).toBe(true);
     expect(await refreshTokenModel.revoke(tx, "sha256-token-a1")).toBe(false);
+    expect(await refreshTokenModel.revoke(tx, tokenA2.id)).toBe(true);
+    expect(await refreshTokenModel.revoke(tx, tokenA2.id)).toBe(false);
 
     const afterRevoke = await refreshTokenModel.find(tx, "sha256-token-a1");
     expect(afterRevoke?.revokedAt).toBeInstanceOf(Date);

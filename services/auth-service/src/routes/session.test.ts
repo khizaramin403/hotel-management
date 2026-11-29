@@ -279,4 +279,43 @@ describe("GET /api/v1/auth/me, POST /refresh, POST /logout", () => {
       .set("Cookie", `${REFRESH_COOKIE_NAME}=${refreshToken}`);
     expect(refreshAfterLogout.status).toBe(401);
   });
+
+  it("returns 401 when POST /logout is called without authentication", async () => {
+    const res = await request(app).post("/api/v1/auth/logout");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe(ERROR_CODE.UNAUTHENTICATED);
+  });
+
+  it("clears cookies and returns 204 on POST /logout even without refresh cookie", async () => {
+    const { accessToken, refreshToken } = await registerAndLogin("logout-no-refresh");
+
+    const res = await request(app)
+      .post("/api/v1/auth/logout")
+      .set("Cookie", `${ACCESS_COOKIE_NAME}=${accessToken}`);
+
+    expect(res.status).toBe(204);
+    const cookies = extractSetCookieMap(res.headers["set-cookie"]);
+    expect(cookies[ACCESS_COOKIE_NAME]).toContain(`${ACCESS_COOKIE_NAME}=;`);
+    expect(cookies[REFRESH_COOKIE_NAME]).toContain(`${REFRESH_COOKIE_NAME}=;`);
+
+    const stored = await refreshTokenModel.find(pool, hashRefreshToken(refreshToken));
+    expect(stored?.revokedAt).toBeNull();
+  });
+
+  it("does not allow a logged-in user to revoke another user's refresh token on POST /logout", async () => {
+    const userA = await registerAndLogin("logout-owner-a");
+    const userB = await registerAndLogin("logout-owner-b");
+
+    const res = await request(app)
+      .post("/api/v1/auth/logout")
+      .set("Cookie", [
+        `${ACCESS_COOKIE_NAME}=${userA.accessToken}`,
+        `${REFRESH_COOKIE_NAME}=${userB.refreshToken}`,
+      ]);
+
+    expect(res.status).toBe(204);
+    const userBStored = await refreshTokenModel.find(pool, hashRefreshToken(userB.refreshToken));
+    expect(userBStored?.revokedAt).toBeNull();
+  });
 });

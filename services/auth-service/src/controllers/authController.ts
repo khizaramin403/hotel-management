@@ -70,7 +70,10 @@ export function createAuthController(
     },
 
     async logout(req: Request, res: Response): Promise<void> {
-      await authService.logout(readRefreshCookie(req));
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+      await authService.logout(readRefreshCookie(req), req.user.id);
       res.clearCookie(ACCESS_COOKIE_NAME, tokenService.getClearAccessCookieOptions());
       res.clearCookie(REFRESH_COOKIE_NAME, tokenService.getClearRefreshCookieOptions());
       res.status(204).send();

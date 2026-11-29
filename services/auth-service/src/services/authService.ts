@@ -65,7 +65,7 @@ export interface AuthService {
   register(input: RegisterInput): Promise<User>;
   login(input: LoginInput): Promise<LoginResult>;
   refresh(rawRefreshToken: string | undefined): Promise<LoginResult>;
-  logout(rawRefreshToken: string | undefined): Promise<void>;
+  logout(rawRefreshToken: string | undefined, userId?: number): Promise<void>;
   listStaff(page: number, limit: number): Promise<{ items: User[]; meta: PaginationMeta }>;
   createStaff(input: CreateStaffInput): Promise<User>;
   deleteStaff(id: number): Promise<void>;
@@ -269,13 +269,19 @@ export function createAuthService(
       return rotated;
     },
 
-    async logout(rawRefreshToken: string | undefined): Promise<void> {
+    async logout(rawRefreshToken: string | undefined, userId?: number): Promise<void> {
       const trimmedToken = rawRefreshToken?.trim();
       if (!trimmedToken) {
         return;
       }
 
       const tokenHash = tokenService.hashRefreshToken(trimmedToken);
+      if (userId !== undefined) {
+        const existing = await refreshTokens.find(db, tokenHash);
+        if (!existing || existing.userId !== userId) {
+          return;
+        }
+      }
       await refreshTokens.revoke(db, tokenHash);
     },
 

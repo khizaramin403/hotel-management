@@ -2,6 +2,7 @@ import { ERROR_CODE } from "@hotel/shared";
 import { createLogger } from "@hotel/service-kit";
 import request from "supertest";
 import { createApp } from "./app";
+import { getEnv, parseTrustProxy, shouldEnableDocs } from "./config/env";
 
 describe("auth-service app scaffold", () => {
   const logger = createLogger("auth-service", { level: "silent", pretty: false });
@@ -76,5 +77,32 @@ describe("auth-service app scaffold", () => {
     expect(allowedRes.status).toBe(404);
     expect(allowedRes.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
     expect(allowedRes.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("parses and validates auth-service env configuration cleanly", () => {
+    expect(parseTrustProxy(undefined, "development")).toBe(false);
+    expect(parseTrustProxy(undefined, "production")).toBe(1);
+    expect(parseTrustProxy("0", "production")).toBe(false);
+    expect(parseTrustProxy("true", "development")).toBe(true);
+    expect(parseTrustProxy("2", "development")).toBe(2);
+    expect(parseTrustProxy("loopback", "development")).toBe("loopback");
+
+    expect(shouldEnableDocs(undefined, "development")).toBe(true);
+    expect(shouldEnableDocs("false", "development")).toBe(false);
+    expect(shouldEnableDocs(undefined, "production")).toBe(false);
+    expect(shouldEnableDocs("true", "production")).toBe(true);
+
+    const parsed = getEnv({
+      NODE_ENV: "production",
+      PORT: "4001",
+      DATABASE_URL: "postgres://user:pass@localhost:5432/hotel",
+      REDIS_URL: "redis://localhost:6379",
+      JWT_ACCESS_SECRET: "a-very-long-secret-for-env-parsing",
+    });
+
+    expect(parsed.port).toBe(4001);
+    expect(parsed.trustProxy).toBe(1);
+    expect(parsed.enableDocs).toBe(false);
+    expect(() => getEnv({ NODE_ENV: "development" })).toThrow();
   });
 });
