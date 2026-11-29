@@ -1,0 +1,80 @@
+import fs from "node:fs";
+import path from "node:path";
+import { parseEnv } from "@hotel/service-kit";
+import { z } from "zod";
+
+export const authEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  AUTH_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
+  LOG_LEVEL: z.string().min(1).default("info"),
+});
+
+export type AuthEnv = z.infer<typeof authEnvSchema> & { port: number };
+
+function findRootEnvPath(startDir: string): string | null {
+  let current = path.resolve(startDir);
+  for (let depth = 0; depth < 6; depth += 1) {
+    const candidate = path.join(current, ".env");
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      break;
+    }
+    current = parent;
+  }
+  return null;
+}
+
+/** Loads variables from the nearest `.env` file without overwriting existing process environment values. */
+export function loadRootEnv(startDir: string = process.cwd()): boolean {
+  if (process.env.NODE_ENV === "test") {
+    return false;
+  }
+
+  const envPath = findRootEnvPath(startDir);
+  if (!envPath) {
+    return false;
+  }
+
+  const content = fs.readFileSync(envPath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    const line = trimmed.startsWith("export ") ? trimmed.slice(7).trim() : trimmed;
+    const eqIndex = line.indexOf("=");
+    if (eqIndex <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, eqIndex).trim();
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+    ) {
+      value = value.slice(1, -1);
+    }
+
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+
+  return true;
+}
+
+/** Validates and returns the auth-service environment configuration. */
+export function getEnv(source: Record<string, string | undefined> = process.env): AuthEnv {
+  const parsed = parseEnv(authEnvSchema, source);
+  return {
+    ...parsed,
+    port: parsed.PORT ?? parsed.AUTH_SERVICE_PORT,
+  };
+}

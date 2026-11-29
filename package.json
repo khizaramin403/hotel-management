@@ -17,7 +17,7 @@
     "db:logs": "docker compose logs -f postgres redis",
     "check:env": "tsx scripts/check-env.ts",
     "dev:gateway": "pnpm --filter @hotel/dev-gateway dev",
-    "dev:services": "concurrently --names gateway -c cyan \"pnpm dev:gateway\""
+    "dev:services": "concurrently --names gateway,auth -c cyan,green \"pnpm dev:gateway\" \"pnpm --filter @hotel/auth-service dev\""
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
