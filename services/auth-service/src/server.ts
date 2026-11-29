@@ -1,4 +1,5 @@
 import { createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
+import type { SignOptions } from "jsonwebtoken";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
 
@@ -16,6 +17,9 @@ function start(): void {
     db: pool,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    jwtAccessTtl: env.JWT_ACCESS_TTL as SignOptions["expiresIn"],
+    isProduction: env.NODE_ENV === "production",
   });
 
   const server = app.listen(env.port, () => {

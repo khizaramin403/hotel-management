@@ -12,13 +12,18 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type { SignOptions } from "jsonwebtoken";
 import type { DbExecutor } from "./models/types";
 import { createAuthRouter } from "./routes/index";
+import { createTokenService } from "./services/tokenService";
 
 export interface AuthAppOptions {
   db?: DbExecutor;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
+  jwtAccessSecret?: string;
+  jwtAccessTtl?: SignOptions["expiresIn"];
+  isProduction?: boolean;
 }
 
 function normalizeOrigin(origin: string): string {
@@ -74,7 +79,12 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
-    app.use("/api/v1/auth", createAuthRouter(options.db));
+    const tokenService = createTokenService({
+      accessSecret: options.jwtAccessSecret,
+      accessTtl: options.jwtAccessTtl,
+      isProduction: options.isProduction,
+    });
+    app.use("/api/v1/auth", createAuthRouter(options.db, tokenService));
   }
   app.use(healthRouter("auth-service"));
   app.use(notFoundHandler);
