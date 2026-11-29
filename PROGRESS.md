@@ -63,3 +63,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-30 | STEP 5.5 | manual check passed: gateway health, list rooms, get room, create, update, delete
 2026-11-30 | STEP 5.6 | Created @hotel/booking-service Express 5 scaffold on port 3003 with schema bookings migration 001 (btree_gist overlap exclusion constraint, bookings, payments), parameterized models, seed-bookings script, and 13 Jest/DB tests
 2026-11-30 | STEP 5.7 | Implemented guest-only POST /api/v1/bookings with Idempotency-Key (200 replay and race handling), 2 s/1-retry internal room lookup, transactional insert with 409 ROOM_NOT_AVAILABLE mapping, and 5 Supertest concurrency/validation tests
+2026-11-30 | STEP 5.8 | Implemented GET /bookings/my, GET /bookings/:id, GET /bookings (status, dates, BK-<id>/guest ILIKE search), and transactional FOR UPDATE PATCH cancel/status endpoints with joined payment summary and 5 Supertest tests
