@@ -55,3 +55,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-29 | STEP 4.10 | Added Redis-backed limiter to @hotel/service-kit and applied TRUST_PROXY and auth rate limits (login, register, refresh, general) with Jest/Supertest tests
 2026-11-29 | STEP 4.11 | Served OpenAPI 3.0 Swagger UI docs at /docs from @hotel/shared Zod schemas with ENABLE_DOCS prod guard, cookieAuth scheme, and 3 Supertest tests
 2026-11-29 | STEP 4.12 | Reviewed auth-service, service-kit, and dev-gateway against the contract, security, and performance rules, enforced auth and token ownership on POST /auth/logout, verified EXPLAIN index usage and up/down/seed migrations, and passed lint, typecheck, builds, and coverage tests
+2026-11-29 | STEP 4.13 | manual check passed: gateway health, register, login, me, refresh, staff, logout
