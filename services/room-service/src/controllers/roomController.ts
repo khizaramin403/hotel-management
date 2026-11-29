@@ -8,19 +8,34 @@ export interface RoomController {
   getRoom(req: Request, res: Response): Promise<void>;
 }
 
+export interface RoomControllerOptions {
+  isProduction?: boolean;
+}
+
 /** Creates Express route handlers delegating room operations to `RoomService`. */
-export function createRoomController(roomService: RoomService): RoomController {
+export function createRoomController(
+  roomService: RoomService,
+  options: RoomControllerOptions = {},
+): RoomController {
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
+
   return {
     async listRooms(req: Request, res: Response): Promise<void> {
       const query = req.query as unknown as RoomsQuery;
       const result = await roomService.listRooms(query, req.user?.role);
+      if (!isProduction) {
+        res.setHeader("x-cache", result.cacheStatus);
+      }
       ok(res, result.items, result.meta);
     },
 
     async getRoom(req: Request, res: Response): Promise<void> {
       const { id } = req.params as unknown as IdParam;
-      const room = await roomService.getRoomById(id, req.user?.role);
-      ok(res, room);
+      const result = await roomService.getRoomById(id, req.user?.role);
+      if (!isProduction) {
+        res.setHeader("x-cache", result.cacheStatus);
+      }
+      ok(res, result.room);
     },
   };
 }

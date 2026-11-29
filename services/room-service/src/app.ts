@@ -20,11 +20,13 @@ import { createRoomRouter } from "./routes/index";
 export interface RoomAppOptions {
   db?: DbExecutor;
   redis?: Redis;
+  cachePrefix?: string;
   trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
   jwtAccessSecret?: string;
   imageBaseUrl?: string;
+  isProduction?: boolean;
 }
 
 function normalizeOrigin(origin: string): string {
@@ -89,6 +91,10 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
       createRoomRouter(options.db, {
         accessSecret: options.jwtAccessSecret,
         imageBaseUrl: options.imageBaseUrl,
+        redis: options.redis,
+        logger,
+        cachePrefix: options.cachePrefix,
+        isProduction: options.isProduction,
       }),
     );
   }

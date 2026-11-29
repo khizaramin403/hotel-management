@@ -21,6 +21,7 @@ function start(): void {
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     imageBaseUrl: env.IMAGE_BASE_URL,
+    isProduction: env.NODE_ENV === "production",
   });
 
   const server = app.listen(env.port, () => {
