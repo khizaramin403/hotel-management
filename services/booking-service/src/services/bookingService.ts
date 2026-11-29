@@ -1,5 +1,6 @@
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
   type AuthUser,
@@ -7,13 +8,24 @@ import {
 } from "@hotel/service-kit";
 import {
   calcTotals,
+  canTransitionBookingStatus,
   ERROR_CODE,
   nightsBetween,
   type Booking,
+  type BookingsQuery,
+  type BookingStatus,
   type CreateBookingInput,
+  type PaginationMeta,
+  type Payment,
 } from "@hotel/shared";
 import type { Pool } from "pg";
-import { bookingModel, type CreateBookingRecordInput } from "../models/bookingModel";
+import {
+  bookingModel,
+  type CreateBookingRecordInput,
+  type ListAllBookingsFilters,
+  type ListUserBookingsFilters,
+} from "../models/bookingModel";
+import { paymentModel } from "../models/paymentModel";
 import type { DbExecutor } from "../models/types";
 import { createRoomClient, type RoomClient } from "./roomClient";
 
@@ -21,15 +33,37 @@ const PENDING_EXPIRY_MS = 15 * 60 * 1000;
 
 export interface BookingServiceBookingRepo {
   create(db: DbExecutor, input: CreateBookingRecordInput): Promise<Booking>;
+  findById(db: DbExecutor, id: number): Promise<Booking | null>;
+  findByIdForUpdate(db: DbExecutor, id: number): Promise<Booking | null>;
   findByIdempotencyKey(
     db: DbExecutor,
     userId: number,
     idempotencyKey: string,
   ): Promise<Booking | null>;
+  listByUser(
+    db: DbExecutor,
+    userId: number,
+    filters?: ListUserBookingsFilters,
+  ): Promise<{ items: Booking[]; meta: PaginationMeta }>;
+  listAll(
+    db: DbExecutor,
+    filters?: ListAllBookingsFilters,
+  ): Promise<{ items: Booking[]; meta: PaginationMeta }>;
+  updateStatus(
+    db: DbExecutor,
+    id: number,
+    status: BookingStatus,
+    options?: { clearExpiresAt?: boolean },
+  ): Promise<Booking | null>;
+}
+
+export interface BookingServicePaymentRepo {
+  markRefundedByBookingId(db: DbExecutor, bookingId: number): Promise<Payment | null>;
 }
 
 export interface BookingServiceOptions {
   bookings?: Partial<BookingServiceBookingRepo>;
+  payments?: Partial<BookingServicePaymentRepo>;
   roomClient?: RoomClient;
   roomServiceUrl?: string;
   internalKey?: string;
@@ -48,6 +82,14 @@ export interface BookingService {
     input: CreateBookingInput,
     idempotencyKey: string,
   ): Promise<CreateBookingResult>;
+  listMyBookings(
+    userId: number,
+    query: BookingsQuery,
+  ): Promise<{ items: Booking[]; meta: PaginationMeta }>;
+  getBookingById(user: AuthUser, id: number): Promise<Booking>;
+  cancelBooking(user: AuthUser, id: number): Promise<Booking>;
+  listAllBookings(query: BookingsQuery): Promise<{ items: Booking[]; meta: PaginationMeta }>;
+  updateBookingStatus(id: number, nextStatus: "checked_in" | "checked_out"): Promise<Booking>;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -92,6 +134,9 @@ export function createBookingService(
   const bookings: BookingServiceBookingRepo = options.bookings
     ? { ...bookingModel, ...options.bookings }
     : bookingModel;
+  const payments: BookingServicePaymentRepo = options.payments
+    ? { ...paymentModel, ...options.payments }
+    : paymentModel;
   const roomClient =
     options.roomClient ??
     createRoomClient({
@@ -174,6 +219,94 @@ export function createBookingService(
         }
         throw error;
       }
+    },
+
+    listMyBookings(
+      userId: number,
+      query: BookingsQuery,
+    ): Promise<{ items: Booking[]; meta: PaginationMeta }> {
+      return bookings.listByUser(db, userId, {
+        statuses: query.status,
+        page: query.page,
+        limit: query.limit,
+      });
+    },
+
+    async getBookingById(user: AuthUser, id: number): Promise<Booking> {
+      const booking = await bookings.findById(db, id);
+      if (!booking) {
+        throw new NotFoundError("Booking not found");
+      }
+
+      if (user.role === "guest" && booking.userId !== user.id) {
+        throw new ForbiddenError("Access denied");
+      }
+
+      return booking;
+    },
+
+    cancelBooking(user: AuthUser, id: number): Promise<Booking> {
+      return withTransaction(db, async (tx) => {
+        const existing = await bookings.findByIdForUpdate(tx, id);
+        if (!existing) {
+          throw new NotFoundError("Booking not found");
+        }
+
+        if (user.role === "guest" && existing.userId !== user.id) {
+          throw new ForbiddenError("Access denied");
+        }
+
+        if (!canTransitionBookingStatus(existing.status, "cancelled")) {
+          throw new ConflictError(
+            "Booking cannot be cancelled in its current status",
+            ERROR_CODE.INVALID_STATE,
+          );
+        }
+
+        await payments.markRefundedByBookingId(tx, id);
+        const updated = await bookings.updateStatus(tx, id, "cancelled", {
+          clearExpiresAt: true,
+        });
+        if (!updated) {
+          throw new NotFoundError("Booking not found");
+        }
+
+        return updated;
+      });
+    },
+
+    listAllBookings(query: BookingsQuery): Promise<{ items: Booking[]; meta: PaginationMeta }> {
+      return bookings.listAll(db, {
+        statuses: query.status,
+        from: query.from,
+        to: query.to,
+        q: query.q,
+        page: query.page,
+        limit: query.limit,
+      });
+    },
+
+    updateBookingStatus(id: number, nextStatus: "checked_in" | "checked_out"): Promise<Booking> {
+      return withTransaction(db, async (tx) => {
+        const existing = await bookings.findByIdForUpdate(tx, id);
+        if (!existing) {
+          throw new NotFoundError("Booking not found");
+        }
+
+        if (!canTransitionBookingStatus(existing.status, nextStatus)) {
+          throw new ConflictError(
+            `Cannot transition booking from ${existing.status} to ${nextStatus}`,
+            ERROR_CODE.INVALID_STATE,
+          );
+        }
+
+        const updated = await bookings.updateStatus(tx, id, nextStatus);
+        if (!updated) {
+          throw new NotFoundError("Booking not found");
+        }
+
+        return updated;
+      });
     },
   };
 }

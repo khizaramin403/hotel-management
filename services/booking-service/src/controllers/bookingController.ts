@@ -1,10 +1,15 @@
 import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
-import type { CreateBookingInput } from "@hotel/shared";
+import type { BookingsQuery, CreateBookingInput, IdParam, SetStatusInput } from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { BookingService } from "../services/bookingService";
 
 export interface BookingController {
   createBooking(req: Request, res: Response): Promise<void>;
+  listMyBookings(req: Request, res: Response): Promise<void>;
+  getBooking(req: Request, res: Response): Promise<void>;
+  cancelBooking(req: Request, res: Response): Promise<void>;
+  listBookings(req: Request, res: Response): Promise<void>;
+  updateBookingStatus(req: Request, res: Response): Promise<void>;
 }
 
 /** Creates Express route handlers delegating booking operations to `BookingService`. */
@@ -25,6 +30,49 @@ export function createBookingController(bookingService: BookingService): Booking
         return;
       }
       created(res, result.booking);
+    },
+
+    async listMyBookings(req: Request, res: Response): Promise<void> {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+
+      const query = req.query as unknown as BookingsQuery;
+      const result = await bookingService.listMyBookings(req.user.id, query);
+      ok(res, result.items, result.meta);
+    },
+
+    async getBooking(req: Request, res: Response): Promise<void> {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+
+      const { id } = req.params as unknown as IdParam;
+      const booking = await bookingService.getBookingById(req.user, id);
+      ok(res, booking);
+    },
+
+    async cancelBooking(req: Request, res: Response): Promise<void> {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+
+      const { id } = req.params as unknown as IdParam;
+      const booking = await bookingService.cancelBooking(req.user, id);
+      ok(res, booking);
+    },
+
+    async listBookings(req: Request, res: Response): Promise<void> {
+      const query = req.query as unknown as BookingsQuery;
+      const result = await bookingService.listAllBookings(query);
+      ok(res, result.items, result.meta);
+    },
+
+    async updateBookingStatus(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      const { status } = req.body as SetStatusInput;
+      const booking = await bookingService.updateBookingStatus(id, status);
+      ok(res, booking);
     },
   };
 }

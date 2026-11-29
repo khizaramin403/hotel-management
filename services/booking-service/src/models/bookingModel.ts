@@ -231,6 +231,35 @@ export async function findById(db: DbExecutor, id: number): Promise<Booking | nu
   return row ? mapBookingRow(row) : null;
 }
 
+/** Locks and returns a booking row inside an active transaction via `SELECT ... FOR UPDATE`. */
+export async function findByIdForUpdate(db: DbExecutor, id: number): Promise<Booking | null> {
+  const result = await db.query<BookingDbRow>(
+    `SELECT
+       b.id,
+       b.user_id,
+       b.guest_name,
+       b.room_id,
+       b.room_number,
+       b.room_type,
+       to_char(b.check_in, 'YYYY-MM-DD') AS check_in,
+       to_char(b.check_out, 'YYYY-MM-DD') AS check_out,
+       b.guests,
+       b.nights,
+       b.subtotal,
+       b.tax_amount,
+       b.total_price,
+       b.status,
+       b.expires_at,
+       b.created_at
+     FROM bookings.bookings b
+     WHERE b.id = $1
+     FOR UPDATE`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row ? mapBookingRow(row) : null;
+}
+
 /** Finds a booking created by the same user with a matching idempotency key. */
 export async function findByIdempotencyKey(
   db: DbExecutor,
@@ -451,6 +480,7 @@ export async function findUnavailableRoomIds(
 export const bookingModel = {
   create: createBooking,
   findById,
+  findByIdForUpdate,
   findByIdempotencyKey,
   listByUser,
   listAll,

@@ -1,5 +1,10 @@
 import { authorize, createAuthenticate, validate, type Logger } from "@hotel/service-kit";
-import { createBookingSchema } from "@hotel/shared";
+import {
+  bookingsQuerySchema,
+  createBookingSchema,
+  idParamSchema,
+  setStatusSchema,
+} from "@hotel/shared";
 import { Router } from "express";
 import { createBookingController } from "../controllers/bookingController";
 import { requireIdempotencyKey } from "../middleware/idempotencyKey";
@@ -34,6 +39,48 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
     requireIdempotencyKey,
     validate(createBookingSchema, "body"),
     bookingController.createBooking,
+  );
+
+  // Register /my before /:id so "my" is never parsed as a numeric booking ID.
+  router.get(
+    "/my",
+    authenticate,
+    authorize("guest"),
+    validate(bookingsQuerySchema, "query"),
+    bookingController.listMyBookings,
+  );
+
+  router.get(
+    "/",
+    authenticate,
+    authorize("staff", "admin"),
+    validate(bookingsQuerySchema, "query"),
+    bookingController.listBookings,
+  );
+
+  router.get(
+    "/:id",
+    authenticate,
+    authorize("guest", "staff", "admin"),
+    validate(idParamSchema, "params"),
+    bookingController.getBooking,
+  );
+
+  router.patch(
+    "/:id/cancel",
+    authenticate,
+    authorize("guest", "staff", "admin"),
+    validate(idParamSchema, "params"),
+    bookingController.cancelBooking,
+  );
+
+  router.patch(
+    "/:id/status",
+    authenticate,
+    authorize("staff", "admin"),
+    validate(idParamSchema, "params"),
+    validate(setStatusSchema, "body"),
+    bookingController.updateBookingStatus,
   );
 
   return router;

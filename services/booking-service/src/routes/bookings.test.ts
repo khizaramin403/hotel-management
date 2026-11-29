@@ -236,11 +236,11 @@ describe("POST /api/v1/bookings", () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
-    await pool.query("DELETE FROM bookings.bookings WHERE user_id >= 95000");
+    await pool.query("DELETE FROM bookings.bookings WHERE user_id BETWEEN 95000 AND 95999");
   });
 
   afterAll(async () => {
-    await pool.query("DELETE FROM bookings.bookings WHERE user_id >= 95000");
+    await pool.query("DELETE FROM bookings.bookings WHERE user_id BETWEEN 95000 AND 95999");
     await pool.end();
     await new Promise<void>((resolve, reject) => {
       stubServer.close((err) => (err ? reject(err) : resolve()));
