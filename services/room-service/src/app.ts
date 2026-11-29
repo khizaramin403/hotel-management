@@ -23,6 +23,7 @@ export interface RoomAppOptions {
   trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
+  jwtAccessSecret?: string;
   imageBaseUrl?: string;
 }
 
@@ -83,7 +84,13 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
-    app.use("/api/v1/rooms", createRoomRouter());
+    app.use(
+      "/api/v1/rooms",
+      createRoomRouter(options.db, {
+        accessSecret: options.jwtAccessSecret,
+        imageBaseUrl: options.imageBaseUrl,
+      }),
+    );
   }
   app.use(healthRouter("room-service"));
   app.use(notFoundHandler);

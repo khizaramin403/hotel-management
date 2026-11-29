@@ -19,6 +19,7 @@ function start(): void {
     trustProxy: env.trustProxy,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
     imageBaseUrl: env.IMAGE_BASE_URL,
   });
 
