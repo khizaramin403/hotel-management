@@ -57,3 +57,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-29 | STEP 4.12 | Reviewed auth-service, service-kit, and dev-gateway against the contract, security, and performance rules, enforced auth and token ownership on POST /auth/logout, verified EXPLAIN index usage and up/down/seed migrations, and passed lint, typecheck, builds, and coverage tests
 2026-11-29 | STEP 4.13 | manual check passed: gateway health, register, login, me, refresh, staff, logout
 2026-11-29 | STEP 5.1 | Created @hotel/room-service Express 5 scaffold on port 3002 with schema rooms migration 001 (rooms and room_images), parameterized roomModel/imageModel, seed-rooms script, and 13 Jest/Supertest/DB tests
+2026-11-29 | STEP 5.2 | Implemented GET /api/v1/rooms and GET /api/v1/rooms/:id with filters, sorting, pagination, admin-only includeInactive, optional JWT auth, EXPLAIN index verification, and 6 Supertest route tests
