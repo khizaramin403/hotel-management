@@ -12,9 +12,11 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
-import { authRouter } from "./routes/index";
+import type { DbExecutor } from "./models/types";
+import { createAuthRouter } from "./routes/index";
 
 export interface AuthAppOptions {
+  db?: DbExecutor;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
 }
@@ -71,7 +73,9 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
   });
 
   app.use(originCheck(allowedOrigins));
-  app.use("/api/v1/auth", authRouter);
+  if (options.db) {
+    app.use("/api/v1/auth", createAuthRouter(options.db));
+  }
   app.use(healthRouter("auth-service"));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));

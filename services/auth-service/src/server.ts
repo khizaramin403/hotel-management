@@ -1,4 +1,4 @@
-import { createLogger, gracefulShutdown } from "@hotel/service-kit";
+import { createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
 
@@ -6,7 +6,14 @@ function start(): void {
   loadRootEnv();
   const env = getEnv();
   const logger = createLogger("auth-service", { level: env.LOG_LEVEL });
+  const pool = createPool({
+    connectionString: env.DATABASE_URL,
+    schema: "auth",
+    logger,
+  });
+
   const app = createApp({
+    db: pool,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
   });
@@ -22,10 +29,10 @@ function start(): void {
         ? "auth-service port already in use"
         : "auth-service server error",
     );
-    process.exit(1);
+    void pool.end().finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [], { logger });
+  gracefulShutdown(server, [() => pool.end()], { logger });
 }
 
 start();

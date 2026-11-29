@@ -7,6 +7,7 @@ export const authEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   AUTH_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  DATABASE_URL: z.string().min(1),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   LOG_LEVEL: z.string().min(1).default("info"),
 });
