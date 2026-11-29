@@ -14,7 +14,8 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import type Redis from "ioredis";
 import type { SignOptions } from "jsonwebtoken";
-import { parseTrustProxy, type TrustProxySetting } from "./config/env";
+import { parseTrustProxy, shouldEnableDocs, type TrustProxySetting } from "./config/env";
+import { createDocsRouter } from "./docs/docsRouter";
 import type { DbExecutor } from "./models/types";
 import { createAuthRouter } from "./routes/index";
 import { createTokenService } from "./services/tokenService";
@@ -24,6 +25,7 @@ export interface AuthAppOptions {
   redis?: Redis;
   rateLimitPrefix?: string;
   trustProxy?: TrustProxySetting;
+  enableDocs?: boolean;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
   jwtAccessSecret?: string;
@@ -46,6 +48,9 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
   const trustProxy =
     options.trustProxy ??
     parseTrustProxy(process.env.TRUST_PROXY, process.env.NODE_ENV ?? "development");
+  const enableDocs =
+    options.enableDocs ??
+    shouldEnableDocs(process.env.ENABLE_DOCS, process.env.NODE_ENV ?? "development");
 
   const app = express();
   app.disable("x-powered-by");
@@ -104,6 +109,9 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
     );
   }
   app.use(healthRouter("auth-service"));
+  if (enableDocs) {
+    app.use("/docs", createDocsRouter());
+  }
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
 

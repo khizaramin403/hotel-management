@@ -13,6 +13,7 @@ export const authEnvSchema = z.object({
   JWT_ACCESS_TTL: z.string().min(1).default("15m"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
+  ENABLE_DOCS: z.string().optional(),
   LOG_LEVEL: z.string().min(1).default("info"),
 });
 
@@ -21,7 +22,17 @@ export type TrustProxySetting = number | string | boolean;
 export type AuthEnv = z.infer<typeof authEnvSchema> & {
   port: number;
   trustProxy: TrustProxySetting;
+  enableDocs: boolean;
 };
+
+/** Enables OpenAPI docs outside production unless explicitly disabled, and in production only when `ENABLE_DOCS=true`. */
+export function shouldEnableDocs(rawValue: string | undefined, nodeEnv = "development"): boolean {
+  const trimmed = rawValue?.trim().toLowerCase();
+  if (nodeEnv === "production") {
+    return trimmed === "true";
+  }
+  return trimmed !== "false";
+}
 
 /** Parses `TRUST_PROXY` env setting, defaulting to `1` in production and `false` otherwise. */
 export function parseTrustProxy(
@@ -112,5 +123,6 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
     ...parsed,
     port: parsed.PORT ?? parsed.AUTH_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
+    enableDocs: shouldEnableDocs(parsed.ENABLE_DOCS, parsed.NODE_ENV),
   };
 }

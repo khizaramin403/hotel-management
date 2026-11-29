@@ -18,6 +18,7 @@ function start(): void {
     db: pool,
     redis,
     trustProxy: env.trustProxy,
+    enableDocs: env.enableDocs,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
