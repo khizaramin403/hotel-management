@@ -84,7 +84,13 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
       accessTtl: options.jwtAccessTtl,
       isProduction: options.isProduction,
     });
-    app.use("/api/v1/auth", createAuthRouter(options.db, tokenService));
+    app.use(
+      "/api/v1/auth",
+      createAuthRouter(options.db, {
+        tokenService,
+        accessSecret: options.jwtAccessSecret,
+      }),
+    );
   }
   app.use(healthRouter("auth-service"));
   app.use(notFoundHandler);

@@ -30,6 +30,8 @@ export interface TokenService {
   hashRefreshToken(rawToken: string): string;
   getAccessCookieOptions(): CookieOptions;
   getRefreshCookieOptions(): CookieOptions;
+  getClearAccessCookieOptions(): CookieOptions;
+  getClearRefreshCookieOptions(): CookieOptions;
 }
 
 /** Hashes a raw refresh token string with SHA-256 hex for database storage and lookup. */
@@ -99,6 +101,30 @@ export function getRefreshCookieOptions(
   };
 }
 
+/** Returns cookie options for clearing the `access_token` cookie. */
+export function getClearAccessCookieOptions(
+  isProduction = process.env.NODE_ENV === "production",
+): CookieOptions {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction,
+    path: "/",
+  };
+}
+
+/** Returns cookie options for clearing the `refresh_token` cookie on `/api/v1/auth`. */
+export function getClearRefreshCookieOptions(
+  isProduction = process.env.NODE_ENV === "production",
+): CookieOptions {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction,
+    path: REFRESH_COOKIE_PATH,
+  };
+}
+
 /** Returns cookie options for either `"access"` or `"refresh"` token cookies. */
 export function getAuthCookieOptions(
   kind: "access" | "refresh",
@@ -121,5 +147,7 @@ export function createTokenService(config: TokenServiceConfig = {}): TokenServic
     hashRefreshToken,
     getAccessCookieOptions: () => getAccessCookieOptions(config.isProduction),
     getRefreshCookieOptions: () => getRefreshCookieOptions(config.isProduction),
+    getClearAccessCookieOptions: () => getClearAccessCookieOptions(config.isProduction),
+    getClearRefreshCookieOptions: () => getClearRefreshCookieOptions(config.isProduction),
   };
 }

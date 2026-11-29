@@ -1,4 +1,4 @@
-import { created, ok } from "@hotel/service-kit";
+import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
 import type { LoginInput, RegisterInput } from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { AuthService } from "../services/authService";
@@ -12,6 +12,15 @@ import {
 export interface AuthController {
   register(req: Request, res: Response): Promise<void>;
   login(req: Request, res: Response): Promise<void>;
+  me(req: Request, res: Response): void;
+  refresh(req: Request, res: Response): Promise<void>;
+  logout(req: Request, res: Response): Promise<void>;
+}
+
+function readRefreshCookie(req: Request): string | undefined {
+  const cookies = req.cookies as Record<string, unknown> | undefined;
+  const raw = cookies?.[REFRESH_COOKIE_NAME];
+  return typeof raw === "string" ? raw : undefined;
 }
 
 /** Creates Express route handlers delegating auth operations to `AuthService`. */
@@ -19,6 +28,11 @@ export function createAuthController(
   authService: AuthService,
   tokenService: TokenService = createTokenService(),
 ): AuthController {
+  function setAuthCookies(res: Response, accessToken: string, refreshToken: string): void {
+    res.cookie(ACCESS_COOKIE_NAME, accessToken, tokenService.getAccessCookieOptions());
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, tokenService.getRefreshCookieOptions());
+  }
+
   return {
     async register(req: Request, res: Response): Promise<void> {
       const input = req.body as RegisterInput;
@@ -29,11 +43,28 @@ export function createAuthController(
     async login(req: Request, res: Response): Promise<void> {
       const input = req.body as LoginInput;
       const result = await authService.login(input);
-
-      res.cookie(ACCESS_COOKIE_NAME, result.accessToken, tokenService.getAccessCookieOptions());
-      res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, tokenService.getRefreshCookieOptions());
-
+      setAuthCookies(res, result.accessToken, result.refreshToken);
       ok(res, { user: result.user });
+    },
+
+    me(req: Request, res: Response): void {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+      ok(res, { user: req.user });
+    },
+
+    async refresh(req: Request, res: Response): Promise<void> {
+      const result = await authService.refresh(readRefreshCookie(req));
+      setAuthCookies(res, result.accessToken, result.refreshToken);
+      ok(res, { user: result.user });
+    },
+
+    async logout(req: Request, res: Response): Promise<void> {
+      await authService.logout(readRefreshCookie(req));
+      res.clearCookie(ACCESS_COOKIE_NAME, tokenService.getClearAccessCookieOptions());
+      res.clearCookie(REFRESH_COOKIE_NAME, tokenService.getClearRefreshCookieOptions());
+      res.status(204).send();
     },
   };
 }
