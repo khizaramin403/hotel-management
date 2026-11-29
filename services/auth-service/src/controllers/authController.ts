@@ -1,5 +1,11 @@
 import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
-import type { LoginInput, RegisterInput } from "@hotel/shared";
+import type {
+  CreateStaffInput,
+  IdParam,
+  LoginInput,
+  RegisterInput,
+  StaffQuery,
+} from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { AuthService } from "../services/authService";
 import {
@@ -15,6 +21,9 @@ export interface AuthController {
   me(req: Request, res: Response): void;
   refresh(req: Request, res: Response): Promise<void>;
   logout(req: Request, res: Response): Promise<void>;
+  listStaff(req: Request, res: Response): Promise<void>;
+  createStaff(req: Request, res: Response): Promise<void>;
+  deleteStaff(req: Request, res: Response): Promise<void>;
 }
 
 function readRefreshCookie(req: Request): string | undefined {
@@ -64,6 +73,24 @@ export function createAuthController(
       await authService.logout(readRefreshCookie(req));
       res.clearCookie(ACCESS_COOKIE_NAME, tokenService.getClearAccessCookieOptions());
       res.clearCookie(REFRESH_COOKIE_NAME, tokenService.getClearRefreshCookieOptions());
+      res.status(204).send();
+    },
+
+    async listStaff(req: Request, res: Response): Promise<void> {
+      const { page, limit } = req.query as unknown as StaffQuery;
+      const result = await authService.listStaff(page, limit);
+      ok(res, result.items, result.meta);
+    },
+
+    async createStaff(req: Request, res: Response): Promise<void> {
+      const input = req.body as CreateStaffInput;
+      const user = await authService.createStaff(input);
+      created(res, { user });
+    },
+
+    async deleteStaff(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      await authService.deleteStaff(id);
       res.status(204).send();
     },
   };
