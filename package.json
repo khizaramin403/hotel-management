@@ -17,8 +17,9 @@
     "db:logs": "docker compose logs -f postgres redis",
     "check:env": "tsx scripts/check-env.ts",
     "seed:auth": "tsx scripts/seed-auth.ts",
+    "seed:rooms": "tsx scripts/seed-rooms.ts",
     "dev:gateway": "pnpm --filter @hotel/dev-gateway dev",
-    "dev:services": "concurrently --names gateway,auth -c cyan,green \"pnpm dev:gateway\" \"pnpm --filter @hotel/auth-service dev\""
+    "dev:services": "concurrently --names gateway,auth,room -c cyan,green,yellow \"pnpm dev:gateway\" \"pnpm --filter @hotel/auth-service dev\" \"pnpm --filter @hotel/room-service dev\""
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

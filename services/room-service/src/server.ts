@@ -1,0 +1,42 @@
+import { createLogger, createPool, createRedis, gracefulShutdown } from "@hotel/service-kit";
+import { createApp } from "./app";
+import { getEnv, loadRootEnv } from "./config/env";
+
+function start(): void {
+  loadRootEnv();
+  const env = getEnv();
+  const logger = createLogger("room-service", { level: env.LOG_LEVEL });
+  const pool = createPool({
+    connectionString: env.DATABASE_URL,
+    schema: "rooms",
+    logger,
+  });
+  const redis = createRedis(env.REDIS_URL, { logger });
+
+  const app = createApp({
+    db: pool,
+    redis,
+    trustProxy: env.trustProxy,
+    allowedOrigins: env.ALLOWED_ORIGINS,
+    logger,
+    imageBaseUrl: env.IMAGE_BASE_URL,
+  });
+
+  const server = app.listen(env.port, () => {
+    logger.info({ port: env.port, trustProxy: env.trustProxy }, "room-service listening");
+  });
+
+  server.on("error", (error: NodeJS.ErrnoException) => {
+    logger.error(
+      { port: env.port, code: error.code, error: error.message },
+      error.code === "EADDRINUSE"
+        ? "room-service port already in use"
+        : "room-service server error",
+    );
+    void Promise.allSettled([pool.end(), redis.quit()]).finally(() => process.exit(1));
+  });
+
+  gracefulShutdown(server, [() => pool.end(), () => redis.quit()], { logger });
+}
+
+start();
