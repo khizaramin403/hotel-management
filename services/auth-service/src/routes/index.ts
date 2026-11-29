@@ -6,8 +6,10 @@ import {
   registerSchema,
   staffQuerySchema,
 } from "@hotel/shared";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
+import type Redis from "ioredis";
 import { createAuthController } from "../controllers/authController";
+import { createAuthRateLimiters } from "../middleware/rateLimiters";
 import type { DbExecutor } from "../models/types";
 import { createAuthService } from "../services/authService";
 import { createTokenService, type TokenService } from "../services/tokenService";
@@ -15,9 +17,15 @@ import { createTokenService, type TokenService } from "../services/tokenService"
 export interface AuthRouterOptions {
   tokenService?: TokenService;
   accessSecret?: string;
+  redis?: Redis;
+  rateLimitPrefix?: string;
 }
 
-/** Builds the `/api/v1/auth` router wired with validation middleware, controller, and service layers. */
+const passThrough: RequestHandler = (_req, _res, next) => {
+  next();
+};
+
+/** Builds the `/api/v1/auth` router wired with rate limits, validation, controller, and service layers. */
 export function createAuthRouter(
   db: DbExecutor,
   options: AuthRouterOptions | TokenService = {},
@@ -25,14 +33,34 @@ export function createAuthRouter(
   const resolved: AuthRouterOptions = "signAccess" in options ? { tokenService: options } : options;
   const tokenService = resolved.tokenService ?? createTokenService();
   const authenticateMiddleware = createAuthenticate({ secret: resolved.accessSecret });
+  const limiters = resolved.redis
+    ? createAuthRateLimiters({
+        redis: resolved.redis,
+        prefix: resolved.rateLimitPrefix,
+      })
+    : null;
 
   const router = Router();
   const authService = createAuthService(db, { tokenService });
   const authController = createAuthController(authService, tokenService);
 
-  router.post("/register", validate(registerSchema, "body"), authController.register);
-  router.post("/login", validate(loginSchema, "body"), authController.login);
-  router.post("/refresh", authController.refresh);
+  if (limiters) {
+    router.use(limiters.generalLimiter);
+  }
+
+  router.post(
+    "/register",
+    limiters ? limiters.registerLimiter : passThrough,
+    validate(registerSchema, "body"),
+    authController.register,
+  );
+  router.post(
+    "/login",
+    limiters ? limiters.loginLimiter : passThrough,
+    validate(loginSchema, "body"),
+    authController.login,
+  );
+  router.post("/refresh", limiters ? limiters.refreshLimiter : passThrough, authController.refresh);
   router.post("/logout", authController.logout);
   router.get("/me", authenticateMiddleware, authController.me);
 

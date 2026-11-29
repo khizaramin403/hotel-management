@@ -1,4 +1,4 @@
-import { createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
+import { createLogger, createPool, createRedis, gracefulShutdown } from "@hotel/service-kit";
 import type { SignOptions } from "jsonwebtoken";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -12,9 +12,12 @@ function start(): void {
     schema: "auth",
     logger,
   });
+  const redis = createRedis(env.REDIS_URL, { logger });
 
   const app = createApp({
     db: pool,
+    redis,
+    trustProxy: env.trustProxy,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
@@ -23,7 +26,7 @@ function start(): void {
   });
 
   const server = app.listen(env.port, () => {
-    logger.info({ port: env.port }, "auth-service listening");
+    logger.info({ port: env.port, trustProxy: env.trustProxy }, "auth-service listening");
   });
 
   server.on("error", (error: NodeJS.ErrnoException) => {
@@ -33,10 +36,10 @@ function start(): void {
         ? "auth-service port already in use"
         : "auth-service server error",
     );
-    void pool.end().finally(() => process.exit(1));
+    void Promise.allSettled([pool.end(), redis.quit()]).finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [() => pool.end()], { logger });
+  gracefulShutdown(server, [() => pool.end(), () => redis.quit()], { logger });
 }
 
 start();

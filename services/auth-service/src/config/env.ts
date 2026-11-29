@@ -8,13 +8,45 @@ export const authEnvSchema = z.object({
   AUTH_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
   DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(1),
   JWT_ACCESS_TTL: z.string().min(1).default("15m"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
+  TRUST_PROXY: z.string().optional(),
   LOG_LEVEL: z.string().min(1).default("info"),
 });
 
-export type AuthEnv = z.infer<typeof authEnvSchema> & { port: number };
+export type TrustProxySetting = number | string | boolean;
+
+export type AuthEnv = z.infer<typeof authEnvSchema> & {
+  port: number;
+  trustProxy: TrustProxySetting;
+};
+
+/** Parses `TRUST_PROXY` env setting, defaulting to `1` in production and `false` otherwise. */
+export function parseTrustProxy(
+  rawValue: string | undefined,
+  nodeEnv = "development",
+): TrustProxySetting {
+  const trimmed = rawValue?.trim();
+  if (!trimmed) {
+    return nodeEnv === "production" ? 1 : false;
+  }
+
+  if (trimmed === "false" || trimmed === "0") {
+    return false;
+  }
+  if (trimmed === "true") {
+    return true;
+  }
+
+  const parsedNumber = Number(trimmed);
+  if (Number.isInteger(parsedNumber) && parsedNumber > 0) {
+    return parsedNumber;
+  }
+
+  return trimmed;
+}
 
 function findRootEnvPath(startDir: string): string | null {
   let current = path.resolve(startDir);
@@ -79,5 +111,6 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
   return {
     ...parsed,
     port: parsed.PORT ?? parsed.AUTH_SERVICE_PORT,
+    trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
   };
 }

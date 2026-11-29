@@ -12,13 +12,18 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type Redis from "ioredis";
 import type { SignOptions } from "jsonwebtoken";
+import { parseTrustProxy, type TrustProxySetting } from "./config/env";
 import type { DbExecutor } from "./models/types";
 import { createAuthRouter } from "./routes/index";
 import { createTokenService } from "./services/tokenService";
 
 export interface AuthAppOptions {
   db?: DbExecutor;
+  redis?: Redis;
+  rateLimitPrefix?: string;
+  trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
   jwtAccessSecret?: string;
@@ -38,9 +43,13 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
       process.env.ALLOWED_ORIGINS ??
       "http://localhost:3000,http://localhost:8080",
   );
+  const trustProxy =
+    options.trustProxy ??
+    parseTrustProxy(process.env.TRUST_PROXY, process.env.NODE_ENV ?? "development");
 
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", trustProxy);
 
   app.use(helmet());
   app.use(
@@ -89,6 +98,8 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
       createAuthRouter(options.db, {
         tokenService,
         accessSecret: options.jwtAccessSecret,
+        redis: options.redis,
+        rateLimitPrefix: options.rateLimitPrefix,
       }),
     );
   }

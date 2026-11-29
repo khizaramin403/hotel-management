@@ -38,6 +38,7 @@ export {
   type AppErrorOptions,
 } from "./errors";
 export { healthRouter } from "./health";
+export { closeDefaultLimiterRedis, ipKeyGenerator, limiter, type LimiterOptions } from "./limiter";
 export {
   createLogger,
   shouldUsePrettyLogger,

@@ -1,7 +1,7 @@
 import type http from "node:http";
 import type { Logger } from "./logger";
 
-export type ShutdownCloser = () => Promise<void> | void;
+export type ShutdownCloser = () => Promise<unknown> | unknown;
 
 export interface GracefulShutdownOptions {
   logger?: Logger;
