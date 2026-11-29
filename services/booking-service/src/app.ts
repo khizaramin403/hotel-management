@@ -14,9 +14,12 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
+import { createBookingController } from "./controllers/bookingController";
 import type { DbExecutor } from "./models/types";
 import { createBookingRouter } from "./routes/index";
+import { createInternalBookingRouter } from "./routes/internal";
 import type { BookingLifecycleHooks } from "./services/bookingHooks";
+import { createBookingService } from "./services/bookingService";
 import type { RoomClient } from "./services/roomClient";
 
 export interface BookingAppOptions {
@@ -99,17 +102,29 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
+    const bookingService = createBookingService(options.db, {
+      roomClient: options.roomClient,
+      roomServiceUrl: options.roomServiceUrl,
+      internalKey: options.internalKey,
+      paymentWebhookSecret: options.paymentWebhookSecret,
+      hooks: options.hooks,
+      logger,
+    });
+    const bookingController = createBookingController(bookingService);
+
     app.use(
       "/api/v1/bookings",
       createBookingRouter(options.db, {
         accessSecret: options.jwtAccessSecret,
-        roomClient: options.roomClient,
-        roomServiceUrl: options.roomServiceUrl,
-        internalKey: options.internalKey,
-        paymentWebhookSecret: options.paymentWebhookSecret,
-        hooks: options.hooks,
         isProduction: options.isProduction,
-        logger,
+        controller: bookingController,
+      }),
+    );
+    app.use(
+      "/internal",
+      createInternalBookingRouter(options.db, {
+        internalKey: options.internalKey,
+        controller: bookingController,
       }),
     );
   }

@@ -98,6 +98,7 @@ describe("room-service app scaffold", () => {
 
     expect(parsed.port).toBe(4002);
     expect(parsed.trustProxy).toBe(1);
+    expect(parsed.BOOKING_SERVICE_URL).toBe("http://127.0.0.1:3003");
     expect(parsed.IMAGE_BASE_URL).toBe("/images");
     expect(() => getEnv({ NODE_ENV: "development" })).toThrow();
   });

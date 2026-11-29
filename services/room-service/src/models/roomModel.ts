@@ -400,6 +400,22 @@ export async function softDeleteRoom(db: DbExecutor, id: number): Promise<boolea
   return (result.rowCount ?? 0) > 0;
 }
 
+/** Finds active room id and nightly rate for availability pricing calculation. */
+export async function findPricingById(
+  db: DbExecutor,
+  id: number,
+): Promise<{ id: number; pricePerNight: number } | null> {
+  const result = await db.query<{ id: number; price_per_night: number }>(
+    `SELECT id, price_per_night
+     FROM rooms.rooms
+     WHERE id = $1 AND is_active = true
+     LIMIT 1`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, pricePerNight: row.price_per_night } : null;
+}
+
 /** Counts active rooms for internal reporting. */
 export async function countActiveRooms(db: DbExecutor): Promise<number> {
   const result = await db.query<{ total: number }>(
@@ -413,6 +429,7 @@ export async function countActiveRooms(db: DbExecutor): Promise<number> {
 export const roomModel = {
   list: listRooms,
   findById,
+  findPricingById,
   findSummaryById,
   findByNumber,
   create: createRoom,

@@ -62,6 +62,7 @@ export interface BookingServiceBookingRepo {
     status: BookingStatus,
     options?: { clearExpiresAt?: boolean },
   ): Promise<Booking | null>;
+  findUnavailableRoomIds(db: DbExecutor, checkIn: string, checkOut: string): Promise<number[]>;
 }
 
 export interface BookingServicePaymentRepo {
@@ -118,6 +119,7 @@ export interface BookingService {
   startPayment(user: AuthUser, bookingId: number): Promise<StartPaymentResult>;
   handlePaymentWebhook(rawBody: Buffer, signature: string | undefined): Promise<{ received: true }>;
   simulatePayment(paymentId: number, status: "paid" | "failed"): Promise<{ received: true }>;
+  getUnavailableRoomIds(checkIn: string, checkOut: string): Promise<number[]>;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -516,6 +518,10 @@ export function createBookingService(
       const signature = signWebhookPayload(rawBody, secret);
 
       return handlePaymentWebhook(rawBody, signature);
+    },
+
+    getUnavailableRoomIds(checkIn: string, checkOut: string): Promise<number[]> {
+      return bookings.findUnavailableRoomIds(db, checkIn, checkOut);
     },
   };
 }

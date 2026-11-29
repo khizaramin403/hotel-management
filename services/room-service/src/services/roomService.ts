@@ -1,6 +1,9 @@
 import { ConflictError, NotFoundError, ValidationError, type Logger } from "@hotel/service-kit";
 import {
+  calcTotals,
   ERROR_CODE,
+  nightsBetween,
+  type AvailabilityQuery,
   type CreateRoomInput,
   type PaginationMeta,
   type Role,
@@ -12,8 +15,10 @@ import {
 import type Redis from "ioredis";
 import { roomModel, type ListRoomsFilters, type RoomLookupOptions } from "../models/roomModel";
 import type { DbExecutor } from "../models/types";
+import { createBookingClient, type BookingClient } from "./bookingClient";
 import {
   createRoomCache,
+  ROOM_DATE_LIST_TTL_SECONDS,
   ROOM_DETAIL_TTL_SECONDS,
   ROOM_LIST_TTL_SECONDS,
   type RoomCache,
@@ -29,6 +34,10 @@ export interface RoomServiceRoomRepo {
     filters?: ListRoomsFilters,
   ): Promise<{ items: Room[]; meta: PaginationMeta }>;
   findById(db: DbExecutor, id: number, options?: RoomLookupOptions): Promise<RoomDetail | null>;
+  findPricingById(
+    db: DbExecutor,
+    id: number,
+  ): Promise<{ id: number; pricePerNight: number } | null>;
   findSummaryById(db: DbExecutor, id: number, options?: RoomLookupOptions): Promise<Room | null>;
   findByNumber(
     db: DbExecutor,
@@ -53,12 +62,16 @@ export interface RoomServiceOptions {
   cachePrefix?: string;
   cache?: RoomCache;
   imageBaseUrl?: string;
+  bookingClient?: BookingClient;
+  bookingServiceUrl?: string;
+  internalKey?: string;
 }
 
 export interface RoomListResult {
   items: Room[];
   meta: PaginationMeta;
   cacheStatus: CacheStatus;
+  availabilityUnknown: boolean;
 }
 
 export interface RoomDetailResult {
@@ -66,9 +79,18 @@ export interface RoomDetailResult {
   cacheStatus: CacheStatus;
 }
 
+export interface RoomAvailabilityResult {
+  available: boolean;
+  nights: number;
+  subtotal: number;
+  taxAmount: number;
+  totalPrice: number;
+}
+
 export interface RoomService {
   listRooms(query: RoomsQuery, callerRole?: Role): Promise<RoomListResult>;
   getRoomById(id: number, callerRole?: Role): Promise<RoomDetailResult>;
+  getRoomAvailability(id: number, query: AvailabilityQuery): Promise<RoomAvailabilityResult>;
   getInternalRoomById(id: number): Promise<Room>;
   countActiveRooms(): Promise<number>;
   createRoom(input: CreateRoomInput): Promise<RoomDetail>;
@@ -98,20 +120,77 @@ function assertCapacityWithinBounds(capacity: number | undefined): void {
 /** Creates the room business-logic service using the provided database executor, repository, and cache. */
 export function createRoomService(db: DbExecutor, options: RoomServiceOptions = {}): RoomService {
   const rooms: RoomServiceRoomRepo = options.rooms ? { ...roomModel, ...options.rooms } : roomModel;
+  const logger = options.logger;
   const cache =
     options.cache ??
     createRoomCache({
       redis: options.redis,
-      logger: options.logger,
+      logger,
       prefix: options.cachePrefix,
     });
+  const bookingClient =
+    options.bookingClient ??
+    createBookingClient({
+      baseUrl: options.bookingServiceUrl,
+      internalKey: options.internalKey,
+      logger,
+    });
   const imageBaseUrl = options.imageBaseUrl;
+
+  async function resolveDateFilter(
+    checkIn: string | undefined,
+    checkOut: string | undefined,
+  ): Promise<{ excludeRoomIds?: number[]; availabilityUnknown: boolean }> {
+    if (!checkIn || !checkOut) {
+      return { availabilityUnknown: false };
+    }
+
+    try {
+      const unavailableRoomIds = await bookingClient.getUnavailableRoomIds(checkIn, checkOut);
+      return {
+        excludeRoomIds: unavailableRoomIds,
+        availabilityUnknown: false,
+      };
+    } catch (err: unknown) {
+      logger?.warn(
+        { err, checkIn, checkOut },
+        "booking-service availability check failed; skipping date exclusion filter",
+      );
+      return { availabilityUnknown: true };
+    }
+  }
 
   return {
     async listRooms(query: RoomsQuery, callerRole?: Role): Promise<RoomListResult> {
       const isAdmin = callerRole === "admin";
       const includeInactive = isAdmin && query.includeInactive === true;
       const isActive = includeInactive ? query.isActive : undefined;
+      const hasDates = Boolean(query.checkIn && query.checkOut);
+
+      const fetchList = async (visibility: {
+        includeInactive: boolean;
+        isActive?: boolean;
+      }): Promise<{ items: Room[]; meta: PaginationMeta; availabilityUnknown: boolean }> => {
+        const { excludeRoomIds, availabilityUnknown } = await resolveDateFilter(
+          query.checkIn,
+          query.checkOut,
+        );
+        const fresh = await rooms.list(db, {
+          type: query.type,
+          minPrice: query.minPrice,
+          maxPrice: query.maxPrice,
+          guests: query.guests,
+          excludeRoomIds,
+          sort: query.sort,
+          q: query.q,
+          includeInactive: visibility.includeInactive,
+          isActive: visibility.isActive,
+          page: query.page,
+          limit: query.limit,
+          imageBaseUrl,
+        });
+        return { ...fresh, availabilityUnknown };
+      };
 
       if (!isAdmin) {
         const cacheKey = cache.buildListKey({
@@ -133,45 +212,22 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
             items: cached.items,
             meta: cached.meta,
             cacheStatus: "HIT",
+            availabilityUnknown: false,
           };
         }
 
-        // checkIn/checkOut are validated at the route boundary; date availability filtering arrives in step 5.10.
-        const fresh = await rooms.list(db, {
-          type: query.type,
-          minPrice: query.minPrice,
-          maxPrice: query.maxPrice,
-          guests: query.guests,
-          sort: query.sort,
-          q: query.q,
-          includeInactive: false,
-          isActive: undefined,
-          page: query.page,
-          limit: query.limit,
-          imageBaseUrl,
-        });
-
-        await cache.set(cacheKey, fresh, ROOM_LIST_TTL_SECONDS);
+        const fresh = await fetchList({ includeInactive: false, isActive: undefined });
+        if (!fresh.availabilityUnknown) {
+          const ttlSeconds = hasDates ? ROOM_DATE_LIST_TTL_SECONDS : ROOM_LIST_TTL_SECONDS;
+          await cache.set(cacheKey, { items: fresh.items, meta: fresh.meta }, ttlSeconds);
+        }
         return {
           ...fresh,
           cacheStatus: "MISS",
         };
       }
 
-      const fresh = await rooms.list(db, {
-        type: query.type,
-        minPrice: query.minPrice,
-        maxPrice: query.maxPrice,
-        guests: query.guests,
-        sort: query.sort,
-        q: query.q,
-        includeInactive,
-        isActive,
-        page: query.page,
-        limit: query.limit,
-        imageBaseUrl,
-      });
-
+      const fresh = await fetchList({ includeInactive, isActive });
       return {
         ...fresh,
         cacheStatus: "MISS",
@@ -219,6 +275,41 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
       return {
         room,
         cacheStatus: "MISS",
+      };
+    },
+
+    async getRoomAvailability(
+      id: number,
+      query: AvailabilityQuery,
+    ): Promise<RoomAvailabilityResult> {
+      const room = await rooms.findPricingById(db, id);
+      if (!room) {
+        throw new NotFoundError("Room not found");
+      }
+
+      let unavailableRoomIds: number[];
+      try {
+        unavailableRoomIds = await bookingClient.getUnavailableRoomIds(
+          query.checkIn,
+          query.checkOut,
+        );
+      } catch (err: unknown) {
+        logger?.error(
+          { err, roomId: id, checkIn: query.checkIn, checkOut: query.checkOut },
+          "booking-service unavailable while checking room availability",
+        );
+        throw err;
+      }
+
+      const nights = nightsBetween(query.checkIn, query.checkOut);
+      const { subtotal, taxAmount, totalPrice } = calcTotals(nights, room.pricePerNight);
+
+      return {
+        available: !unavailableRoomIds.includes(room.id),
+        nights,
+        subtotal,
+        taxAmount,
+        totalPrice,
       };
     },
 

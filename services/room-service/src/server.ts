@@ -21,6 +21,7 @@ function start(): void {
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     internalKey: env.INTERNAL_KEY,
+    bookingServiceUrl: env.BOOKING_SERVICE_URL,
     imageBaseUrl: env.IMAGE_BASE_URL,
     isProduction: env.NODE_ENV === "production",
   });

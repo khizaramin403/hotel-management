@@ -18,6 +18,7 @@ import { createRoomController } from "./controllers/roomController";
 import type { DbExecutor } from "./models/types";
 import { createRoomRouter } from "./routes/index";
 import { createInternalRoomRouter } from "./routes/internal";
+import type { BookingClient } from "./services/bookingClient";
 import { createRoomService } from "./services/roomService";
 
 export interface RoomAppOptions {
@@ -29,6 +30,8 @@ export interface RoomAppOptions {
   logger?: Logger;
   jwtAccessSecret?: string;
   internalKey?: string;
+  bookingServiceUrl?: string;
+  bookingClient?: BookingClient;
   imageBaseUrl?: string;
   isProduction?: boolean;
 }
@@ -92,6 +95,9 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
   if (options.db) {
     const roomService = createRoomService(options.db, {
       imageBaseUrl: options.imageBaseUrl,
+      bookingClient: options.bookingClient,
+      bookingServiceUrl: options.bookingServiceUrl,
+      internalKey: options.internalKey,
       redis: options.redis,
       logger,
       cachePrefix: options.cachePrefix,

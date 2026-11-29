@@ -1,11 +1,18 @@
 import { created, ok } from "@hotel/service-kit";
-import type { CreateRoomInput, IdParam, RoomsQuery, UpdateRoomInput } from "@hotel/shared";
+import type {
+  AvailabilityQuery,
+  CreateRoomInput,
+  IdParam,
+  RoomsQuery,
+  UpdateRoomInput,
+} from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { RoomService } from "../services/roomService";
 
 export interface RoomController {
   listRooms(req: Request, res: Response): Promise<void>;
   getRoom(req: Request, res: Response): Promise<void>;
+  getRoomAvailability(req: Request, res: Response): Promise<void>;
   createRoom(req: Request, res: Response): Promise<void>;
   updateRoom(req: Request, res: Response): Promise<void>;
   deleteRoom(req: Request, res: Response): Promise<void>;
@@ -31,6 +38,9 @@ export function createRoomController(
       if (!isProduction) {
         res.setHeader("x-cache", result.cacheStatus);
       }
+      if (result.availabilityUnknown) {
+        res.setHeader("x-availability", "unknown");
+      }
       ok(res, result.items, result.meta);
     },
 
@@ -41,6 +51,13 @@ export function createRoomController(
         res.setHeader("x-cache", result.cacheStatus);
       }
       ok(res, result.room);
+    },
+
+    async getRoomAvailability(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as unknown as IdParam;
+      const query = req.query as unknown as AvailabilityQuery;
+      const availability = await roomService.getRoomAvailability(id, query);
+      ok(res, availability);
     },
 
     async createRoom(req: Request, res: Response): Promise<void> {

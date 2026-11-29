@@ -8,7 +8,7 @@ import {
 } from "@hotel/shared";
 import express, { Router } from "express";
 import { z } from "zod";
-import { createBookingController } from "../controllers/bookingController";
+import { createBookingController, type BookingController } from "../controllers/bookingController";
 import { requireIdempotencyKey } from "../middleware/idempotencyKey";
 import type { DbExecutor } from "../models/types";
 import type { BookingLifecycleHooks } from "../services/bookingHooks";
@@ -28,6 +28,7 @@ export interface BookingRouterOptions {
   hooks?: Partial<BookingLifecycleHooks>;
   isProduction?: boolean;
   logger?: Logger;
+  controller?: BookingController;
 }
 
 /** Builds the `/api/v1/bookings` router wired with auth, validation, controller, and service layers. */
@@ -35,15 +36,18 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
   const router = Router();
   const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
   const authenticate = createAuthenticate({ secret: options.accessSecret });
-  const bookingService = createBookingService(db, {
-    roomClient: options.roomClient,
-    roomServiceUrl: options.roomServiceUrl,
-    internalKey: options.internalKey,
-    paymentWebhookSecret: options.paymentWebhookSecret,
-    hooks: options.hooks,
-    logger: options.logger,
-  });
-  const bookingController = createBookingController(bookingService);
+  const bookingController =
+    options.controller ??
+    createBookingController(
+      createBookingService(db, {
+        roomClient: options.roomClient,
+        roomServiceUrl: options.roomServiceUrl,
+        internalKey: options.internalKey,
+        paymentWebhookSecret: options.paymentWebhookSecret,
+        hooks: options.hooks,
+        logger: options.logger,
+      }),
+    );
 
   router.post(
     "/",

@@ -1,15 +1,25 @@
 import { authorize, createAuthenticate, validate, type Logger } from "@hotel/service-kit";
-import { createRoomSchema, idParamSchema, roomsQuerySchema, updateRoomSchema } from "@hotel/shared";
+import {
+  availabilityQuerySchema,
+  createRoomSchema,
+  idParamSchema,
+  roomsQuerySchema,
+  updateRoomSchema,
+} from "@hotel/shared";
 import { Router } from "express";
 import type Redis from "ioredis";
 import { createRoomController, type RoomController } from "../controllers/roomController";
 import { createOptionalAuthenticate } from "../middleware/optionalAuth";
 import type { DbExecutor } from "../models/types";
+import type { BookingClient } from "../services/bookingClient";
 import { createRoomService } from "../services/roomService";
 
 export interface RoomRouterOptions {
   accessSecret?: string;
   imageBaseUrl?: string;
+  bookingClient?: BookingClient;
+  bookingServiceUrl?: string;
+  internalKey?: string;
   redis?: Redis;
   logger?: Logger;
   cachePrefix?: string;
@@ -27,6 +37,9 @@ export function createRoomRouter(db: DbExecutor, options: RoomRouterOptions = {}
     createRoomController(
       createRoomService(db, {
         imageBaseUrl: options.imageBaseUrl,
+        bookingClient: options.bookingClient,
+        bookingServiceUrl: options.bookingServiceUrl,
+        internalKey: options.internalKey,
         redis: options.redis,
         logger: options.logger,
         cachePrefix: options.cachePrefix,
@@ -35,6 +48,12 @@ export function createRoomRouter(db: DbExecutor, options: RoomRouterOptions = {}
     );
 
   router.get("/", optionalAuth, validate(roomsQuerySchema, "query"), roomController.listRooms);
+  router.get(
+    "/:id/availability",
+    validate(idParamSchema, "params"),
+    validate(availabilityQuerySchema, "query"),
+    roomController.getRoomAvailability,
+  );
   router.get("/:id", optionalAuth, validate(idParamSchema, "params"), roomController.getRoom);
 
   router.post(

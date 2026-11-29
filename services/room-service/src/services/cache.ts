@@ -3,6 +3,7 @@ import type Redis from "ioredis";
 
 export const ROOM_CACHE_PREFIX = "rooms:";
 export const ROOM_LIST_TTL_SECONDS = 60;
+export const ROOM_DATE_LIST_TTL_SECONDS = 15;
 export const ROOM_DETAIL_TTL_SECONDS = 120;
 
 const DEFAULT_OP_TIMEOUT_MS = 500;

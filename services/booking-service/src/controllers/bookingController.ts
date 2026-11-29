@@ -1,5 +1,6 @@
 import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
 import type {
+  AvailabilityQuery,
   BookingsQuery,
   CreateBookingInput,
   IdParam,
@@ -19,6 +20,7 @@ export interface BookingController {
   startPayment(req: Request, res: Response): Promise<void>;
   handlePaymentWebhook(req: Request, res: Response): Promise<void>;
   simulatePayment(req: Request, res: Response): Promise<void>;
+  getUnavailableRoomIds(req: Request, res: Response): Promise<void>;
 }
 
 /** Creates Express route handlers delegating booking operations to `BookingService`. */
@@ -107,6 +109,12 @@ export function createBookingController(bookingService: BookingService): Booking
       const { status } = req.body as SimulatePaymentInput;
       const result = await bookingService.simulatePayment(paymentId, status);
       ok(res, result);
+    },
+
+    async getUnavailableRoomIds(req: Request, res: Response): Promise<void> {
+      const { checkIn, checkOut } = req.body as AvailabilityQuery;
+      const unavailableRoomIds = await bookingService.getUnavailableRoomIds(checkIn, checkOut);
+      ok(res, { unavailableRoomIds });
     },
   };
 }
