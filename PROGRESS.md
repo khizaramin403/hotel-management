@@ -50,3 +50,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-29 | STEP 4.5 | Configured node-pg-migrate with schema auth migration 001 (users and refresh_tokens), parameterized userModel/refreshTokenModel, argon2 seed-auth script, and 7 transactional DB tests
 2026-11-29 | STEP 4.6 | Implemented POST /api/v1/auth/register with registerSchema validation, email lowercasing, argon2 hashing, 409 EMAIL_TAKEN duplicate/race handling, and 6 Supertest/service tests
 2026-11-29 | STEP 4.7 | Implemented tokenService (15m JWT, 48-byte sha256 refresh tokens, cookie options) and POST /api/v1/auth/login with equal-timing argon2 verification and 7 Jest/Supertest tests
+2026-11-29 | STEP 4.8 | Implemented GET /auth/me, transactional POST /auth/refresh rotation with reuse detection, POST /auth/logout cookie clearing, and 4 Supertest tests
