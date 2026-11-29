@@ -4,30 +4,43 @@ import {
   createBookingSchema,
   idParamSchema,
   setStatusSchema,
+  simulatePaymentSchema,
 } from "@hotel/shared";
-import { Router } from "express";
+import express, { Router } from "express";
+import { z } from "zod";
 import { createBookingController } from "../controllers/bookingController";
 import { requireIdempotencyKey } from "../middleware/idempotencyKey";
 import type { DbExecutor } from "../models/types";
+import type { BookingLifecycleHooks } from "../services/bookingHooks";
 import { createBookingService } from "../services/bookingService";
 import type { RoomClient } from "../services/roomClient";
+
+const paymentIdParamSchema = z.object({
+  paymentId: z.coerce.number().int().positive(),
+});
 
 export interface BookingRouterOptions {
   accessSecret?: string;
   roomClient?: RoomClient;
   roomServiceUrl?: string;
   internalKey?: string;
+  paymentWebhookSecret?: string;
+  hooks?: Partial<BookingLifecycleHooks>;
+  isProduction?: boolean;
   logger?: Logger;
 }
 
 /** Builds the `/api/v1/bookings` router wired with auth, validation, controller, and service layers. */
 export function createBookingRouter(db: DbExecutor, options: BookingRouterOptions = {}): Router {
   const router = Router();
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
   const authenticate = createAuthenticate({ secret: options.accessSecret });
   const bookingService = createBookingService(db, {
     roomClient: options.roomClient,
     roomServiceUrl: options.roomServiceUrl,
     internalKey: options.internalKey,
+    paymentWebhookSecret: options.paymentWebhookSecret,
+    hooks: options.hooks,
     logger: options.logger,
   });
   const bookingController = createBookingController(bookingService);
@@ -40,6 +53,21 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
     validate(createBookingSchema, "body"),
     bookingController.createBooking,
   );
+
+  router.post(
+    "/webhooks/payment",
+    express.raw({ type: "*/*", limit: "100kb" }),
+    bookingController.handlePaymentWebhook,
+  );
+
+  if (!isProduction) {
+    router.post(
+      "/dev/payments/:paymentId/simulate",
+      validate(paymentIdParamSchema, "params"),
+      validate(simulatePaymentSchema, "body"),
+      bookingController.simulatePayment,
+    );
+  }
 
   // Register /my before /:id so "my" is never parsed as a numeric booking ID.
   router.get(
@@ -64,6 +92,13 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
     authorize("guest", "staff", "admin"),
     validate(idParamSchema, "params"),
     bookingController.getBooking,
+  );
+
+  router.post(
+    "/:id/pay",
+    authenticate,
+    validate(idParamSchema, "params"),
+    bookingController.startPayment,
   );
 
   router.patch(

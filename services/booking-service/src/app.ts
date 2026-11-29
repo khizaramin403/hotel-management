@@ -16,6 +16,7 @@ import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
 import type { DbExecutor } from "./models/types";
 import { createBookingRouter } from "./routes/index";
+import type { BookingLifecycleHooks } from "./services/bookingHooks";
 import type { RoomClient } from "./services/roomClient";
 
 export interface BookingAppOptions {
@@ -29,6 +30,7 @@ export interface BookingAppOptions {
   paymentWebhookSecret?: string;
   roomServiceUrl?: string;
   roomClient?: RoomClient;
+  hooks?: Partial<BookingLifecycleHooks>;
   isProduction?: boolean;
 }
 
@@ -66,7 +68,15 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
     }),
   );
   app.use(cookieParser());
-  app.use(express.json({ limit: "100kb" }));
+  const jsonParser = express.json({ limit: "100kb" });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    // Keep raw bytes intact on the webhook route for exact HMAC-SHA256 verification.
+    if (req.path === "/api/v1/bookings/webhooks/payment" && req.method.toUpperCase() === "POST") {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
   app.use(requestId);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -96,6 +106,9 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
         roomClient: options.roomClient,
         roomServiceUrl: options.roomServiceUrl,
         internalKey: options.internalKey,
+        paymentWebhookSecret: options.paymentWebhookSecret,
+        hooks: options.hooks,
+        isProduction: options.isProduction,
         logger,
       }),
     );

@@ -55,6 +55,19 @@ export async function findById(db: DbExecutor, id: number): Promise<Payment | nu
   return row ? mapPaymentRow(row) : null;
 }
 
+/** Locks and returns a payment row inside an active transaction via `SELECT ... FOR UPDATE`. */
+export async function findByIdForUpdate(db: DbExecutor, id: number): Promise<Payment | null> {
+  const result = await db.query<PaymentDbRow>(
+    `SELECT id, booking_id, amount, status, provider_ref
+     FROM bookings.payments
+     WHERE id = $1
+     FOR UPDATE`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row ? mapPaymentRow(row) : null;
+}
+
 /** Finds the latest payment associated with a booking ID. */
 export async function findByBookingId(db: DbExecutor, bookingId: number): Promise<Payment | null> {
   const result = await db.query<PaymentDbRow>(
@@ -127,6 +140,7 @@ export async function markRefundedByBookingId(
 export const paymentModel = {
   create: createPayment,
   findById,
+  findByIdForUpdate,
   findByBookingId,
   listByBookingId,
   updateStatus,

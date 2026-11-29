@@ -1,5 +1,11 @@
 import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
-import type { BookingsQuery, CreateBookingInput, IdParam, SetStatusInput } from "@hotel/shared";
+import type {
+  BookingsQuery,
+  CreateBookingInput,
+  IdParam,
+  SetStatusInput,
+  SimulatePaymentInput,
+} from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { BookingService } from "../services/bookingService";
 
@@ -10,6 +16,9 @@ export interface BookingController {
   cancelBooking(req: Request, res: Response): Promise<void>;
   listBookings(req: Request, res: Response): Promise<void>;
   updateBookingStatus(req: Request, res: Response): Promise<void>;
+  startPayment(req: Request, res: Response): Promise<void>;
+  handlePaymentWebhook(req: Request, res: Response): Promise<void>;
+  simulatePayment(req: Request, res: Response): Promise<void>;
 }
 
 /** Creates Express route handlers delegating booking operations to `BookingService`. */
@@ -73,6 +82,31 @@ export function createBookingController(bookingService: BookingService): Booking
       const { status } = req.body as SetStatusInput;
       const booking = await bookingService.updateBookingStatus(id, status);
       ok(res, booking);
+    },
+
+    async startPayment(req: Request, res: Response): Promise<void> {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+
+      const { id } = req.params as unknown as IdParam;
+      const result = await bookingService.startPayment(req.user, id);
+      ok(res, result);
+    },
+
+    async handlePaymentWebhook(req: Request, res: Response): Promise<void> {
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const rawSig = req.headers["x-signature"];
+      const signature = typeof rawSig === "string" ? rawSig : undefined;
+      const result = await bookingService.handlePaymentWebhook(rawBody, signature);
+      ok(res, result);
+    },
+
+    async simulatePayment(req: Request, res: Response): Promise<void> {
+      const { paymentId } = req.params as unknown as { paymentId: number };
+      const { status } = req.body as SimulatePaymentInput;
+      const result = await bookingService.simulatePayment(paymentId, status);
+      ok(res, result);
     },
   };
 }

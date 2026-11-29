@@ -19,6 +19,7 @@
     "seed:auth": "tsx scripts/seed-auth.ts",
     "seed:rooms": "tsx scripts/seed-rooms.ts",
     "seed:bookings": "tsx scripts/seed-bookings.ts",
+    "fake:payment": "tsx scripts/fake-payment.ts",
     "dev:gateway": "pnpm --filter @hotel/dev-gateway dev",
     "dev:services": "concurrently --names gateway,auth,room,booking -c cyan,green,yellow,magenta \"pnpm dev:gateway\" \"pnpm --filter @hotel/auth-service dev\" \"pnpm --filter @hotel/room-service dev\" \"pnpm --filter @hotel/booking-service dev\""
   },
