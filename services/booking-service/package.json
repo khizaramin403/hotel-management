@@ -1,0 +1,44 @@
+{
+  "name": "@hotel/booking-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsup",
+    "start": "node dist/server.js",
+    "test": "jest",
+    "lint": "eslint src migrations",
+    "typecheck": "tsc --noEmit",
+    "migrate:up": "node --import ./scripts/load-env.mjs ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --schema bookings --create-schema --migrations-schema bookings --create-migrations-schema --migrations-table pgmigrations",
+    "migrate:down": "node --import ./scripts/load-env.mjs ./node_modules/node-pg-migrate/bin/node-pg-migrate.js down --migrations-dir migrations --schema bookings --migrations-schema bookings --migrations-table pgmigrations",
+    "migrate:create": "node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js create --migrations-dir migrations --migration-file-language ts --migration-filename-format index"
+  },
+  "dependencies": {
+    "@hotel/service-kit": "workspace:*",
+    "@hotel/shared": "workspace:*",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.1.0",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.1.0",
+    "node-pg-migrate": "^9.0.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^20.19.43",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "jest": "^30.5.2",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.15",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}
