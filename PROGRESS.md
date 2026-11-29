@@ -60,3 +60,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-11-29 | STEP 5.2 | Implemented GET /api/v1/rooms and GET /api/v1/rooms/:id with filters, sorting, pagination, admin-only includeInactive, optional JWT auth, EXPLAIN index verification, and 6 Supertest route tests
 2026-11-29 | STEP 5.3 | Added fail-open ioredis read caching (60 s list / 120 s detail) for public room queries with sorted/sanitized keys, SCAN-based invalidateRooms(), non-prod x-cache HIT/MISS headers, and 7 cache/fail-open tests
 2026-11-29 | STEP 5.4 | Implemented admin POST/PATCH/DELETE /api/v1/rooms endpoints with 409 ROOM_NUMBER_TAKEN handling and invalidateRooms(), internalOnly GET /internal/rooms/:id and /count routes, and 4 Supertest integration tests
+2026-11-30 | STEP 5.5 | manual check passed: gateway health, list rooms, get room, create, update, delete
