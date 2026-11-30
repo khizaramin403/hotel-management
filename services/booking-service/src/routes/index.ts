@@ -119,6 +119,7 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
   router.post(
     "/:id/pay",
     authenticate,
+    authorize("guest"),
     validate(idParamSchema, "params"),
     bookingController.startPayment,
   );

@@ -165,6 +165,13 @@ describe("Payment start, signed webhook, and dev simulate endpoints", () => {
     // Unauthenticated -> 401
     expect((await request(app).post(`/api/v1/bookings/${pendingBooking.id}/pay`)).status).toBe(401);
 
+    // Invalid booking ID -> 422
+    const invalidIdRes = await request(app)
+      .post("/api/v1/bookings/not-a-number/pay")
+      .set("Cookie", `access_token=${ownerToken}`);
+    expect(invalidIdRes.status).toBe(422);
+    expect(invalidIdRes.body.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
+
     // Non-owner guest and non-owner admin -> 403
     for (const token of [otherGuestToken, adminToken]) {
       const forbiddenRes = await request(app)
