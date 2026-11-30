@@ -4,6 +4,7 @@ import type {
   BookingsQuery,
   CreateBookingInput,
   IdParam,
+  ReportQuery,
   SetStatusInput,
   SimulatePaymentInput,
 } from "@hotel/shared";
@@ -21,6 +22,8 @@ export interface BookingController {
   handlePaymentWebhook(req: Request, res: Response): Promise<void>;
   simulatePayment(req: Request, res: Response): Promise<void>;
   getUnavailableRoomIds(req: Request, res: Response): Promise<void>;
+  getSalesReport(req: Request, res: Response): Promise<void>;
+  getOccupancyReport(req: Request, res: Response): Promise<void>;
 }
 
 /** Creates Express route handlers delegating booking operations to `BookingService`. */
@@ -115,6 +118,18 @@ export function createBookingController(bookingService: BookingService): Booking
       const { checkIn, checkOut } = req.body as AvailabilityQuery;
       const unavailableRoomIds = await bookingService.getUnavailableRoomIds(checkIn, checkOut);
       ok(res, { unavailableRoomIds });
+    },
+
+    async getSalesReport(req: Request, res: Response): Promise<void> {
+      const query = req.query as unknown as ReportQuery;
+      const report = await bookingService.getSalesReport(query);
+      ok(res, report);
+    },
+
+    async getOccupancyReport(req: Request, res: Response): Promise<void> {
+      const query = req.query as unknown as ReportQuery;
+      const report = await bookingService.getOccupancyReport(query);
+      ok(res, report);
     },
   };
 }

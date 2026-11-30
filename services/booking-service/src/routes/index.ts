@@ -3,6 +3,7 @@ import {
   bookingsQuerySchema,
   createBookingSchema,
   idParamSchema,
+  reportQuerySchema,
   setStatusSchema,
   simulatePaymentSchema,
 } from "@hotel/shared";
@@ -88,6 +89,23 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
     authorize("staff", "admin"),
     validate(bookingsQuerySchema, "query"),
     bookingController.listBookings,
+  );
+
+  // Register /reports/* before /:id so the literal path is not shadowed.
+  router.get(
+    "/reports/sales",
+    authenticate,
+    authorize("admin"),
+    validate(reportQuerySchema, "query"),
+    bookingController.getSalesReport,
+  );
+
+  router.get(
+    "/reports/occupancy",
+    authenticate,
+    authorize("admin"),
+    validate(reportQuerySchema, "query"),
+    bookingController.getOccupancyReport,
   );
 
   router.get(

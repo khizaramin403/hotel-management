@@ -22,6 +22,7 @@ import {
   type PaginationMeta,
   type Payment,
   type PaymentStatus,
+  type ReportQuery,
 } from "@hotel/shared";
 import type { Pool } from "pg";
 import {
@@ -29,6 +30,8 @@ import {
   type CreateBookingRecordInput,
   type ListAllBookingsFilters,
   type ListUserBookingsFilters,
+  type OccupancyReportData,
+  type SalesReportData,
 } from "../models/bookingModel";
 import { paymentModel, type CreatePaymentInput } from "../models/paymentModel";
 import type { DbExecutor } from "../models/types";
@@ -63,6 +66,13 @@ export interface BookingServiceBookingRepo {
     options?: { clearExpiresAt?: boolean },
   ): Promise<Booking | null>;
   findUnavailableRoomIds(db: DbExecutor, checkIn: string, checkOut: string): Promise<number[]>;
+  getSalesReport(db: DbExecutor, from: string, to: string): Promise<SalesReportData>;
+  getOccupancyReport(
+    db: DbExecutor,
+    from: string,
+    to: string,
+    activeRooms: number,
+  ): Promise<OccupancyReportData>;
 }
 
 export interface BookingServicePaymentRepo {
@@ -120,6 +130,8 @@ export interface BookingService {
   handlePaymentWebhook(rawBody: Buffer, signature: string | undefined): Promise<{ received: true }>;
   simulatePayment(paymentId: number, status: "paid" | "failed"): Promise<{ received: true }>;
   getUnavailableRoomIds(checkIn: string, checkOut: string): Promise<number[]>;
+  getSalesReport(query: ReportQuery): Promise<SalesReportData>;
+  getOccupancyReport(query: ReportQuery): Promise<OccupancyReportData>;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -522,6 +534,15 @@ export function createBookingService(
 
     getUnavailableRoomIds(checkIn: string, checkOut: string): Promise<number[]> {
       return bookings.findUnavailableRoomIds(db, checkIn, checkOut);
+    },
+
+    async getSalesReport(query: ReportQuery): Promise<SalesReportData> {
+      return bookings.getSalesReport(db, query.from, query.to);
+    },
+
+    async getOccupancyReport(query: ReportQuery): Promise<OccupancyReportData> {
+      const activeRooms = await roomClient.getActiveRoomCount();
+      return bookings.getOccupancyReport(db, query.from, query.to, activeRooms);
     },
   };
 }

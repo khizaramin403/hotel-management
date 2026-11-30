@@ -477,6 +477,120 @@ export async function findUnavailableRoomIds(
   return result.rows.map((row) => row.room_id);
 }
 
+// ---------------------------------------------------------------------------
+// Report types
+// ---------------------------------------------------------------------------
+
+export interface DailySalesRow {
+  date: string;
+  revenue: number;
+  bookings: number;
+}
+
+export interface SalesReportData {
+  from: string;
+  to: string;
+  totalRevenue: number;
+  bookingCount: number;
+  daily: DailySalesRow[];
+}
+
+export interface DailyOccupancyRow {
+  date: string;
+  occupiedRooms: number;
+  rate: number;
+}
+
+export interface OccupancyReportData {
+  from: string;
+  to: string;
+  occupancyRate: number;
+  roomNights: number;
+  availableRoomNights: number;
+  daily: DailyOccupancyRow[];
+}
+
+/**
+ * Returns a daily sales report for the given date range.
+ * Revenue counts confirmed, checked_in and checked_out bookings by check-in date.
+ * Days without bookings appear as zero rows via generate_series.
+ */
+export async function getSalesReport(
+  db: DbExecutor,
+  from: string,
+  to: string,
+): Promise<SalesReportData> {
+  const result = await db.query<{
+    date: string;
+    revenue: string;
+    bookings: string;
+  }>(
+    `SELECT
+       to_char(gs.day::date, 'YYYY-MM-DD') AS date,
+       COALESCE(SUM(b.total_price), 0)::bigint::text AS revenue,
+       COUNT(b.id)::text AS bookings
+     FROM generate_series($1::date, $2::date, '1 day'::interval) AS gs(day)
+     LEFT JOIN bookings.bookings b
+       ON b.check_in = gs.day::date
+       AND b.status IN ('confirmed', 'checked_in', 'checked_out')
+     GROUP BY gs.day
+     ORDER BY gs.day ASC`,
+    [from, to],
+  );
+
+  const daily: DailySalesRow[] = result.rows.map((row) => ({
+    date: row.date,
+    revenue: Number(row.revenue),
+    bookings: Number(row.bookings),
+  }));
+
+  const totalRevenue = daily.reduce((sum, d) => sum + d.revenue, 0);
+  const bookingCount = daily.reduce((sum, d) => sum + d.bookings, 0);
+
+  return { from, to, totalRevenue, bookingCount, daily };
+}
+
+/**
+ * Returns a daily occupancy report for the given date range.
+ * `activeRooms` is supplied by the caller (fetched from room-service).
+ * A room-night is counted for each active booking that overlaps the given day.
+ */
+export async function getOccupancyReport(
+  db: DbExecutor,
+  from: string,
+  to: string,
+  activeRooms: number,
+): Promise<OccupancyReportData> {
+  const result = await db.query<{
+    date: string;
+    occupied_rooms: string;
+  }>(
+    `SELECT
+       to_char(gs.day::date, 'YYYY-MM-DD') AS date,
+       COUNT(DISTINCT b.room_id)::text AS occupied_rooms
+     FROM generate_series($1::date, $2::date, '1 day'::interval) AS gs(day)
+     LEFT JOIN bookings.bookings b
+       ON b.status IN ('confirmed', 'checked_in', 'checked_out')
+       AND daterange(b.check_in, b.check_out) @> gs.day::date
+     GROUP BY gs.day
+     ORDER BY gs.day ASC`,
+    [from, to],
+  );
+
+  const daily: DailyOccupancyRow[] = result.rows.map((row) => {
+    const occupiedRooms = Number(row.occupied_rooms);
+    const rate = activeRooms > 0 ? Math.round((occupiedRooms / activeRooms) * 10000) / 100 : 0;
+    return { date: row.date, occupiedRooms, rate };
+  });
+
+  const roomNights = daily.reduce((sum, d) => sum + d.occupiedRooms, 0);
+  const availableRoomNights = activeRooms * daily.length;
+  const occupancyRate =
+    availableRoomNights > 0 ? Math.round((roomNights / availableRoomNights) * 10000) / 100 : 0;
+
+  return { from, to, occupancyRate, roomNights, availableRoomNights, daily };
+}
+
 export const bookingModel = {
   create: createBooking,
   findById,
@@ -487,4 +601,6 @@ export const bookingModel = {
   updateStatus,
   updateStatusIfCurrent,
   findUnavailableRoomIds,
+  getSalesReport,
+  getOccupancyReport,
 };

@@ -76,6 +76,8 @@ export const setStatusSchema = z.object({
   status: z.enum(["checked_in", "checked_out"]),
 });
 
+export const MAX_REPORT_RANGE_DAYS = 92;
+
 export const reportQuerySchema = z
   .object({
     from: dateStringSchema,
@@ -84,7 +86,18 @@ export const reportQuerySchema = z
   .refine((data) => data.to >= data.from, {
     path: ["to"],
     message: "End date must be on or after start date",
-  });
+  })
+  .refine(
+    (data) => {
+      const msPerDay = 24 * 60 * 60 * 1000;
+      const days = (Date.parse(data.to) - Date.parse(data.from)) / msPerDay;
+      return days <= MAX_REPORT_RANGE_DAYS;
+    },
+    {
+      path: ["to"],
+      message: `Report range cannot exceed ${MAX_REPORT_RANGE_DAYS} days`,
+    },
+  );
 
 export const paymentWebhookSchema = z.object({
   paymentId: idSchema,
