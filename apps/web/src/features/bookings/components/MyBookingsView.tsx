@@ -112,7 +112,8 @@ export function MyBookingsView() {
   const { message } = App.useApp();
 
   const { tab, statuses, page, limit } = parseMyBookingsSearchParams(searchParams);
-  const { data, isPending, isFetching, isPlaceholderData, isError, refetch } = useMyBookingsQuery({
+  const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } =
+    useMyBookingsQuery({
     status: statuses,
     page,
     limit,
@@ -346,6 +347,7 @@ export function MyBookingsView() {
       ) : isError ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load your bookings"
           description="Check your connection and try again."
           onRetry={() => {

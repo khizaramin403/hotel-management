@@ -1,8 +1,16 @@
-export { apiClient, configureApiAuthHandlers, type ApiAuthHandlers } from "./client";
+export {
+  apiClient,
+  configureApiAuthHandlers,
+  configureApiRateLimitHandler,
+  type ApiAuthHandlers,
+} from "./client";
 export * from "./endpoints";
 export {
   ApiClientError,
   extractRequestId,
+  extractRetryAfterSeconds,
+  formatRateLimitMessage,
+  isServerOrNetworkError,
   normalizeApiError,
   type ApiClientErrorCode,
   type ApiClientErrorInit,

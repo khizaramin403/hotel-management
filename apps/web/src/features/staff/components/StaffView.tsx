@@ -77,7 +77,7 @@ export function StaffView() {
   const { message } = App.useApp();
 
   const { page, limit, queryParams } = parseStaffSearchParams(searchParams);
-  const { data, isPending, isFetching, isPlaceholderData, isError, refetch } =
+  const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } =
     useStaffQuery(queryParams);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -233,6 +233,7 @@ export function StaffView() {
       ) : isError ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load staff"
           description="Check your connection and try again."
           onRetry={() => {

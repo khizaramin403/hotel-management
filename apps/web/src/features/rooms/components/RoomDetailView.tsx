@@ -92,6 +92,7 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
       ) : isError || !room ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load room details"
           description="Check your connection and try again."
           onRetry={() => {

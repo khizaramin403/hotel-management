@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 import { Alert, Button, Result } from "antd";
+import { isServerOrNetworkError } from "@/lib/api/errors";
 
 export interface ErrorStateProps {
   title: string;
   description?: string;
+  error?: unknown;
   onRetry?: () => void;
   retryLabel?: string;
   action?: ReactNode;
@@ -17,6 +19,7 @@ export interface ErrorStateProps {
 export function ErrorState({
   title,
   description,
+  error,
   onRetry,
   retryLabel = "Try again",
   action,
@@ -25,6 +28,8 @@ export function ErrorState({
   className = "",
 }: ErrorStateProps) {
   if (variant === "alert") {
+    const resolvedTitle =
+      error !== undefined && isServerOrNetworkError(error) ? "Could not reach the server." : title;
     const alertAction =
       onRetry || action ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -42,7 +47,7 @@ export function ErrorState({
         <Alert
           type="error"
           showIcon
-          message={title}
+          message={resolvedTitle}
           description={description}
           action={alertAction}
         />

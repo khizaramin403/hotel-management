@@ -25,7 +25,7 @@ export function HomeRoomsSection() {
   const listTopRef = useRef<HTMLDivElement | null>(null);
 
   const queryParams = parseRoomsQueryParams(searchParams);
-  const { data, isPending, isFetching, isPlaceholderData, isError, refetch } =
+  const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } =
     useRoomsQuery(queryParams);
 
   const isInitialLoading = isPending || (isFetching && !data);
@@ -105,6 +105,7 @@ export function HomeRoomsSection() {
       ) : isError ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load rooms"
           description="Check your connection and try again."
           onRetry={() => {

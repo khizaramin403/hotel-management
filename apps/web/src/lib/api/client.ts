@@ -12,14 +12,22 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
 export interface ApiAuthHandlers {
   onUnauthorized?: () => void;
   redirectToLogin?: (url: string) => void;
+  onRateLimited?: (error: ApiClientError) => void;
 }
 
 let authHandlers: ApiAuthHandlers = {};
+let rateLimitHandler: ((error: ApiClientError) => void) | null = null;
 let refreshPromise: Promise<void> | null = null;
 let mockInitPromise: Promise<void> | null = null;
 
 export function configureApiAuthHandlers(handlers: ApiAuthHandlers): void {
   authHandlers = handlers;
+}
+
+export function configureApiRateLimitHandler(
+  handler: ((error: ApiClientError) => void) | null,
+): void {
+  rateLimitHandler = handler;
 }
 
 export function resetMockInitForTests(): void {
@@ -150,6 +158,11 @@ apiClient.interceptors.response.use(
         await refreshAccessToken(apiClient);
         return apiClient(originalConfig);
       }
+    }
+
+    if (normalizedError.status === 429 || normalizedError.code === "RATE_LIMITED") {
+      rateLimitHandler?.(normalizedError);
+      authHandlers.onRateLimited?.(normalizedError);
     }
 
     return Promise.reject(normalizedError);

@@ -9,6 +9,7 @@ export interface ApiClientErrorInit {
   message: string;
   details?: ValidationErrorDetail[];
   requestId?: string;
+  retryAfterSeconds?: number;
 }
 
 export class ApiClientError extends Error {
@@ -16,6 +17,7 @@ export class ApiClientError extends Error {
   readonly code: ApiClientErrorCode;
   readonly details?: ValidationErrorDetail[];
   readonly requestId?: string;
+  readonly retryAfterSeconds?: number;
 
   constructor(init: ApiClientErrorInit) {
     super(init.message);
@@ -27,6 +29,9 @@ export class ApiClientError extends Error {
     }
     if (init.requestId !== undefined) {
       this.requestId = init.requestId;
+    }
+    if (init.retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = init.retryAfterSeconds;
     }
   }
 }
@@ -79,6 +84,59 @@ export function extractRequestId(headers: unknown): string | undefined {
   return undefined;
 }
 
+function readHeaderCaseInsensitive(headers: unknown, name: string): string | undefined {
+  if (!isRecord(headers)) {
+    return undefined;
+  }
+
+  if ("get" in headers && typeof headers.get === "function") {
+    const val = (headers.get as (headerName: string) => unknown)(name);
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target && typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+
+  return undefined;
+}
+
+export function extractRetryAfterSeconds(headers: unknown): number | undefined {
+  const raw = readHeaderCaseInsensitive(headers, "retry-after");
+  if (!raw) {
+    return undefined;
+  }
+
+  if (/^\d+$/.test(raw)) {
+    return Math.max(1, Number.parseInt(raw, 10));
+  }
+
+  const parsedMs = Date.parse(raw);
+  if (!Number.isNaN(parsedMs)) {
+    return Math.max(1, Math.ceil((parsedMs - Date.now()) / 1000));
+  }
+
+  return undefined;
+}
+
+export function formatRateLimitMessage(retryAfterSeconds: number): string {
+  return `Too many attempts. Try again in ${retryAfterSeconds} seconds.`;
+}
+
+export function isServerOrNetworkError(error: unknown): boolean {
+  const apiError = normalizeApiError(error);
+  return (
+    apiError.code === "NETWORK_ERROR" ||
+    apiError.code === "INTERNAL_ERROR" ||
+    apiError.status >= 500
+  );
+}
+
 function fallbackCodeForStatus(status: number): ApiClientErrorCode {
   if (status === 400) return "BAD_REQUEST";
   if (status === 401) return "UNAUTHENTICATED";
@@ -113,6 +171,8 @@ export function normalizeApiError(error: unknown): ApiClientError {
 
     const { status, data, headers } = error.response;
     const requestId = extractRequestId(headers) ?? configRequestId;
+    const retryAfterSeconds =
+      status === 429 ? (extractRetryAfterSeconds(headers) ?? 60) : undefined;
 
     if (isRecord(data) && isRecord(data.error)) {
       const envelopeError = data.error;
@@ -120,9 +180,11 @@ export function normalizeApiError(error: unknown): ApiClientError {
         ? envelopeError.code
         : fallbackCodeForStatus(status);
       const message =
-        typeof envelopeError.message === "string" && envelopeError.message.length > 0
-          ? envelopeError.message
-          : "Request failed. Please try again.";
+        status === 429 || code === "RATE_LIMITED"
+          ? formatRateLimitMessage(retryAfterSeconds ?? 60)
+          : typeof envelopeError.message === "string" && envelopeError.message.length > 0
+            ? envelopeError.message
+            : "Request failed. Please try again.";
       const details = parseDetails(envelopeError.details);
 
       return new ApiClientError({
@@ -131,14 +193,19 @@ export function normalizeApiError(error: unknown): ApiClientError {
         message,
         details,
         requestId,
+        retryAfterSeconds,
       });
     }
 
     return new ApiClientError({
       status,
       code: fallbackCodeForStatus(status),
-      message: "Request failed. Please try again.",
+      message:
+        status === 429
+          ? formatRateLimitMessage(retryAfterSeconds ?? 60)
+          : "Request failed. Please try again.",
       requestId,
+      retryAfterSeconds,
     });
   }
 

@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetMockInitForTests } from "@/lib/api/client";
+import { apiClient, resetMockInitForTests } from "@/lib/api/client";
+import { listRooms } from "@/lib/api/endpoints/rooms";
 import { resetMockDb, setMockRoleCookie } from "@/mocks/db";
 import { teardownMocks } from "@/mocks";
 import { AppProviders } from "@/providers/AppProviders";
@@ -125,5 +127,45 @@ describe("AppProviders auth bootstrap", () => {
       expect(screen.getByTestId("draft-room").textContent).toBe("5");
       expect(screen.getByTestId("draft-step").textContent).toBe("1");
     });
+  });
+
+  it("shows rate limit toast with Retry-After seconds when a 429 response occurs", async () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_MOCKS", "false");
+    const mock = new MockAdapter(apiClient);
+    mock.onGet("/auth/me").reply(401, {
+      success: false,
+      error: { code: "UNAUTHENTICATED", message: "Not logged in" },
+    });
+    mock.onGet("/rooms").reply(
+      429,
+      {
+        success: false,
+        error: { code: "RATE_LIMITED", message: "Too many requests" },
+      },
+      { "Retry-After": "45" },
+    );
+
+    try {
+      render(
+        <AppProviders>
+          <AuthBootstrapProbe />
+        </AppProviders>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("status").textContent).toBe("unauthenticated");
+      });
+
+      await expect(listRooms({ page: 1, limit: 12 })).rejects.toMatchObject({
+        status: 429,
+        retryAfterSeconds: 45,
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText("Too many attempts. Try again in 45 seconds.")).toBeTruthy();
+      });
+    } finally {
+      mock.restore();
+    }
   });
 });

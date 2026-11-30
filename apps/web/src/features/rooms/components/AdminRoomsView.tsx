@@ -80,7 +80,7 @@ export function AdminRoomsView() {
   const { message } = App.useApp();
 
   const { q, type, status, page, limit, queryParams } = parseAdminRoomsSearchParams(searchParams);
-  const { data, isPending, isFetching, isPlaceholderData, isError, refetch } =
+  const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } =
     useRoomsQuery(queryParams);
 
   const [modalMode, setModalMode] = useState<RoomFormModalMode | null>(null);
@@ -336,6 +336,7 @@ export function AdminRoomsView() {
       ) : isError ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load rooms"
           description="Check your connection and try again."
           onRetry={() => {

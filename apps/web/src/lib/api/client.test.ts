@@ -5,6 +5,7 @@ import {
   apiClient,
   ApiClientError,
   configureApiAuthHandlers,
+  configureApiRateLimitHandler,
   getMe,
   listRooms,
   login,
@@ -47,6 +48,7 @@ describe("apiClient and endpoint wrappers", () => {
     mock.restore();
     resetMockInitForTests();
     configureApiAuthHandlers({});
+    configureApiRateLimitHandler(null);
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -199,5 +201,33 @@ describe("apiClient and endpoint wrappers", () => {
     vi.stubEnv("NODE_ENV", "production");
     await getMe();
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("normalizes 429 RATE_LIMITED with Retry-After and notifies rate limit handler", async () => {
+    const onRateLimited = vi.fn();
+    configureApiRateLimitHandler(onRateLimited);
+
+    mock.onPost("/auth/login").reply(
+      429,
+      {
+        success: false,
+        error: { code: "RATE_LIMITED", message: "Too many requests" },
+      },
+      { "Retry-After": "42" },
+    );
+
+    await expect(login({ email: "guest@example.com", password: "x" })).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 429,
+      code: "RATE_LIMITED",
+      retryAfterSeconds: 42,
+      message: "Too many attempts. Try again in 42 seconds.",
+    });
+
+    expect(onRateLimited).toHaveBeenCalledTimes(1);
+    expect(onRateLimited.mock.calls[0][0]).toMatchObject({
+      status: 429,
+      message: "Too many attempts. Try again in 42 seconds.",
+    });
   });
 });

@@ -3,8 +3,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App } from "antd";
 import { Provider } from "react-redux";
-import { configureApiAuthHandlers, ensureMocksInitialized } from "@/lib/api/client";
+import {
+  configureApiAuthHandlers,
+  configureApiRateLimitHandler,
+  ensureMocksInitialized,
+} from "@/lib/api/client";
 import { getMe } from "@/lib/api/endpoints/auth";
 import { makeStore } from "@/store";
 import { attachBookingDraftPersistence } from "@/store/bookingDraftStorage";
@@ -50,9 +55,19 @@ export function makeQueryClient() {
 }
 
 function AuthenticatedSocketGate({ children }: Readonly<{ children: ReactNode }>) {
+  const { message } = App.useApp();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const userId = useAppSelector((state) => state.auth.user?.id ?? null);
   const callStatus = useAppSelector(selectCallStatus);
+
+  useEffect(() => {
+    configureApiRateLimitHandler((error) => {
+      message.error(error.message);
+    });
+    return () => {
+      configureApiRateLimitHandler(null);
+    };
+  }, [message]);
 
   if (!isAuthenticated || userId === null) {
     return <>{children}</>;

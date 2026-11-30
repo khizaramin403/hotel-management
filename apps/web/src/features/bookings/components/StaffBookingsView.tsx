@@ -69,7 +69,7 @@ export function StaffBookingsView() {
   const { message } = App.useApp();
 
   const { statuses, from, to, q, page, limit } = parseStaffBookingsSearchParams(searchParams);
-  const { data, isPending, isFetching, isPlaceholderData, isError, refetch } =
+  const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } =
     useStaffBookingsQuery({
       statuses,
       from,
@@ -408,6 +408,7 @@ export function StaffBookingsView() {
       ) : isError ? (
         <ErrorState
           variant="alert"
+          error={error}
           title="Could not load bookings"
           description="Check your connection and try again."
           onRetry={() => {
