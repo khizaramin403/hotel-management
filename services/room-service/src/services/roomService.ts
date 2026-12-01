@@ -1,11 +1,13 @@
-import { ConflictError, NotFoundError, ValidationError, type Logger } from "@hotel/service-kit";
+import { ConflictError, getQueue, NotFoundError, ValidationError, type Logger } from "@hotel/service-kit";
 import {
   calcTotals,
   ERROR_CODE,
+  JOB_NAME,
   nightsBetween,
   type AvailabilityQuery,
   type CreateRoomInput,
   type Image,
+  type ImageResizeJobPayload,
   type PaginationMeta,
   type Role,
   type Room,
@@ -15,6 +17,7 @@ import {
   type UpdateRoomInput,
   type UploadUrlInput,
 } from "@hotel/shared";
+import type { JobsOptions } from "bullmq";
 import type Redis from "ioredis";
 import {
   imageModel,
@@ -31,6 +34,7 @@ import {
   ROOM_LIST_TTL_SECONDS,
   type RoomCache,
 } from "./cache";
+import { IMAGE_RESIZE_QUEUE_NAME } from "./imageResizeService";
 import {
   buildRoomImageKey,
   buildVariantKeys,
@@ -80,15 +84,25 @@ export interface RoomServiceImageRepo {
   delete(db: DbExecutor, roomId: number, imageId: number): Promise<DeletedImageResult | null>;
 }
 
+export interface ImageResizeQueueLike {
+  add(
+    name: typeof JOB_NAME.IMAGE_RESIZE,
+    data: ImageResizeJobPayload,
+    opts?: JobsOptions,
+  ): Promise<unknown>;
+}
+
 export interface RoomServiceOptions {
   rooms?: Partial<RoomServiceRoomRepo>;
   images?: Partial<RoomServiceImageRepo>;
   redis?: Redis;
+  redisUrl?: string;
   logger?: Logger;
   cachePrefix?: string;
   cache?: RoomCache;
   imageBaseUrl?: string;
   imageStorage?: ImageStorage;
+  imageResizeQueue?: ImageResizeQueueLike;
   s3Config?: Partial<S3StorageConfig>;
   bookingClient?: BookingClient;
   bookingServiceUrl?: string;
@@ -168,6 +182,20 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
       prefix: options.cachePrefix,
     });
   const imageStorage = options.imageStorage ?? createS3ImageStorage(options.s3Config);
+  let resolvedResizeQueue: ImageResizeQueueLike | null = options.imageResizeQueue ?? null;
+  const getImageResizeQueue = (): ImageResizeQueueLike | null => {
+    if (resolvedResizeQueue) {
+      return resolvedResizeQueue;
+    }
+    if (process.env.NODE_ENV === "test") {
+      return null;
+    }
+    resolvedResizeQueue = getQueue(IMAGE_RESIZE_QUEUE_NAME, {
+      redisUrl: options.redisUrl,
+      logger,
+    }) as unknown as ImageResizeQueueLike;
+    return resolvedResizeQueue;
+  };
   const bookingClient =
     options.bookingClient ??
     createBookingClient({
@@ -533,6 +561,22 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
         isCover: input.isCover,
         imageBaseUrl,
       });
+
+      const resizeQueue = getImageResizeQueue();
+      if (resizeQueue) {
+        try {
+          await resizeQueue.add(JOB_NAME.IMAGE_RESIZE, {
+            roomId,
+            imageId: createdImage.id,
+            key: createdImage.key,
+          });
+        } catch (err: unknown) {
+          logger?.error(
+            { err, roomId, imageId: createdImage.id, key: createdImage.key },
+            "failed enqueueing image.resize job",
+          );
+        }
+      }
 
       await cache.invalidateRooms();
       return createdImage;

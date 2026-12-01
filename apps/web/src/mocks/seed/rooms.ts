@@ -129,12 +129,24 @@ const SEED_ROOM_SPECS: readonly SeedRoomSpec[] = [
   },
 ];
 
-export function buildRoomImageUrls(key: string): Image["urls"] {
-  const url = buildImageUrl(key) ?? `/images/${key}`;
+export function buildRoomImageUrls(key: string, processed = false): Image["urls"] {
+  const trimmedKey = key.trim().replace(/^\/+/, "");
+  if (!processed) {
+    const url = buildImageUrl(trimmedKey) ?? `/images/${trimmedKey}`;
+    return {
+      sm: url,
+      md: url,
+      lg: url,
+    };
+  }
+
+  const lastSlash = trimmedKey.lastIndexOf("/");
+  const lastDot = trimmedKey.lastIndexOf(".");
+  const baseKey = lastDot > lastSlash ? trimmedKey.slice(0, lastDot) : trimmedKey;
   return {
-    sm: url,
-    md: url,
-    lg: url,
+    sm: buildImageUrl(`${baseKey}-400.webp`) ?? `/images/${baseKey}-400.webp`,
+    md: buildImageUrl(`${baseKey}-800.webp`) ?? `/images/${baseKey}-800.webp`,
+    lg: buildImageUrl(`${baseKey}-1600.webp`) ?? `/images/${baseKey}-1600.webp`,
   };
 }
 

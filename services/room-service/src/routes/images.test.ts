@@ -199,6 +199,7 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
     const s3 = createMockedS3Harness();
     const repos = createInMemoryRoomAndImageRepos({ initialImages });
     const invalidateRooms = jest.fn(async () => 1);
+    const resizeQueueAdd = jest.fn(async () => ({ id: "resize-job-1" }));
     const cache: RoomCache = {
       prefix: "rooms-test:",
       buildListKey: () => "list",
@@ -214,13 +215,14 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
       images: repos.imagesRepo,
       cache,
       imageStorage: s3.storage,
+      imageResizeQueue: { add: resizeQueueAdd },
       imageBaseUrl: "http://localhost:9000/hotel-images",
       allowedOrigins: "http://localhost:3000,http://localhost:8080",
       jwtAccessSecret: TEST_ACCESS_SECRET,
       logger,
     });
 
-    return { app, s3, repos, invalidateRooms };
+    return { app, s3, repos, invalidateRooms, resizeQueueAdd };
   }
 
   it("requires admin role on image upload-url, save, and delete endpoints", async () => {
@@ -287,8 +289,8 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
     expect(res.body.data.uploadUrl).toContain("X-Amz-Expires=300");
   });
 
-  it("verifies HeadObject existence and <= 5 MB size, clears prior cover, and invalidates cache on POST /rooms/:id/images", async () => {
-    const { app, s3, repos, invalidateRooms } = setupTestEnv();
+  it("verifies HeadObject existence and <= 5 MB size, clears prior cover, enqueues image.resize, and invalidates cache on POST /rooms/:id/images", async () => {
+    const { app, s3, repos, invalidateRooms, resizeQueueAdd } = setupTestEnv();
     const adminCookie = `access_token=${signTestAccessJwt("admin")}`;
 
     // Cross-room / invalid key prefix rejected (422)
@@ -331,6 +333,11 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
     expect(res1.status).toBe(201);
     expect(imageSchema.safeParse(res1.body.data).success).toBe(true);
     expect(res1.body.data.isCover).toBe(true);
+    expect(resizeQueueAdd).toHaveBeenCalledWith("image.resize", {
+      roomId: 1,
+      imageId: res1.body.data.id,
+      key: key1,
+    });
     expect(invalidateRooms).toHaveBeenCalledTimes(1);
 
     // Valid upload 2 with isCover=true -> clears previous cover flag

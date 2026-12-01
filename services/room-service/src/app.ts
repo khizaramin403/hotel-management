@@ -22,6 +22,7 @@ import type { BookingClient } from "./services/bookingClient";
 import type { RoomCache } from "./services/cache";
 import {
   createRoomService,
+  type ImageResizeQueueLike,
   type RoomServiceImageRepo,
   type RoomServiceRoomRepo,
 } from "./services/roomService";
@@ -33,6 +34,7 @@ export interface RoomAppOptions {
   images?: Partial<RoomServiceImageRepo>;
   cache?: RoomCache;
   redis?: Redis;
+  redisUrl?: string;
   cachePrefix?: string;
   trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
@@ -43,6 +45,7 @@ export interface RoomAppOptions {
   bookingClient?: BookingClient;
   imageBaseUrl?: string;
   imageStorage?: ImageStorage;
+  imageResizeQueue?: ImageResizeQueueLike;
   s3Config?: Partial<S3StorageConfig>;
   isProduction?: boolean;
 }
@@ -110,11 +113,13 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
       cache: options.cache,
       imageBaseUrl: options.imageBaseUrl,
       imageStorage: options.imageStorage,
+      imageResizeQueue: options.imageResizeQueue,
       s3Config: options.s3Config,
       bookingClient: options.bookingClient,
       bookingServiceUrl: options.bookingServiceUrl,
       internalKey: options.internalKey,
       redis: options.redis,
+      redisUrl: options.redisUrl,
       logger,
       cachePrefix: options.cachePrefix,
     });

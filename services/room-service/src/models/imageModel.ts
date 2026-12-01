@@ -24,6 +24,7 @@ interface ImageDbRow {
   s3_key: string;
   is_cover: boolean;
   sort_order: number;
+  processed?: boolean;
 }
 
 interface DeletedImageDbRow {
@@ -40,7 +41,7 @@ function mapImageRow(row: ImageDbRow, imageBaseUrl?: string): Image {
     key: row.s3_key,
     isCover: row.is_cover,
     sortOrder: row.sort_order,
-    urls: buildImageUrls(row.s3_key, imageBaseUrl),
+    urls: buildImageUrls(row.s3_key, imageBaseUrl, Boolean(row.processed)),
   };
 }
 
@@ -51,7 +52,7 @@ export async function listByRoomId(
   imageBaseUrl?: string,
 ): Promise<Image[]> {
   const result = await db.query<ImageDbRow>(
-    `SELECT id, room_id, s3_key, is_cover, sort_order
+    `SELECT id, room_id, s3_key, is_cover, sort_order, processed
      FROM rooms.room_images
      WHERE room_id = $1
      ORDER BY sort_order ASC, id ASC`,
@@ -68,7 +69,7 @@ export async function findById(
   imageBaseUrl?: string,
 ): Promise<Image | null> {
   const result = await db.query<ImageDbRow>(
-    `SELECT id, room_id, s3_key, is_cover, sort_order
+    `SELECT id, room_id, s3_key, is_cover, sort_order, processed
      FROM rooms.room_images
      WHERE id = $2 AND room_id = $1
      LIMIT 1`,
@@ -114,7 +115,7 @@ export async function createImage(db: DbExecutor, input: CreateImageInput): Prom
        ($3::boolean OR stats.image_count = 0),
        COALESCE($4::integer, stats.next_sort_order)
      FROM stats
-     RETURNING id, room_id, s3_key, is_cover, sort_order`,
+     RETURNING id, room_id, s3_key, is_cover, sort_order, processed`,
     [input.roomId, input.key.trim(), input.isCover, input.sortOrder ?? null],
   );
   const row = result.rows[0];
@@ -148,7 +149,7 @@ export async function setCover(
      UPDATE rooms.room_images
      SET is_cover = true
      WHERE id = $2 AND room_id = $1
-     RETURNING id, room_id, s3_key, is_cover, sort_order`,
+     RETURNING id, room_id, s3_key, is_cover, sort_order, processed`,
     [roomId, imageId],
   );
   const row = result.rows[0];
@@ -207,6 +208,22 @@ export async function deleteImage(
   };
 }
 
+/** Marks an image as resized (`processed = true`) once all WebP variants are uploaded. */
+export async function markProcessed(
+  db: DbExecutor,
+  imageId: number,
+): Promise<{ id: number; roomId: number } | null> {
+  const result = await db.query<{ id: number; room_id: number }>(
+    `UPDATE rooms.room_images
+     SET processed = true
+     WHERE id = $1
+     RETURNING id, room_id`,
+    [imageId],
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, roomId: row.room_id } : null;
+}
+
 export const imageModel = {
   listByRoomId,
   findById,
@@ -214,4 +231,5 @@ export const imageModel = {
   create: createImage,
   setCover,
   delete: deleteImage,
+  markProcessed,
 };

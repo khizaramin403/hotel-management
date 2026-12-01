@@ -48,6 +48,7 @@ interface RoomWithCoverDbRow extends RoomDbRow {
   cover_s3_key: string | null;
   cover_is_cover: boolean | null;
   cover_sort_order: number | null;
+  cover_processed?: boolean | null;
 }
 
 const ORDER_BY_MAP = {
@@ -87,7 +88,7 @@ function mapCoverImage(row: RoomWithCoverDbRow, imageBaseUrl?: string): Image | 
     key: row.cover_s3_key,
     isCover: row.cover_is_cover,
     sortOrder: row.cover_sort_order,
-    urls: buildImageUrls(row.cover_s3_key, imageBaseUrl),
+    urls: buildImageUrls(row.cover_s3_key, imageBaseUrl, Boolean(row.cover_processed)),
   };
 }
 
@@ -172,10 +173,11 @@ export async function listRooms(
        ci.id AS cover_id,
        ci.s3_key AS cover_s3_key,
        ci.is_cover AS cover_is_cover,
-       ci.sort_order AS cover_sort_order
+       ci.sort_order AS cover_sort_order,
+       ci.processed AS cover_processed
      FROM rooms.rooms r
      LEFT JOIN LATERAL (
-       SELECT id, s3_key, is_cover, sort_order
+       SELECT id, s3_key, is_cover, sort_order, processed
        FROM rooms.room_images
        WHERE room_id = r.id
        ORDER BY is_cover DESC, sort_order ASC, id ASC
@@ -247,10 +249,11 @@ export async function findSummaryById(
        ci.id AS cover_id,
        ci.s3_key AS cover_s3_key,
        ci.is_cover AS cover_is_cover,
-       ci.sort_order AS cover_sort_order
+       ci.sort_order AS cover_sort_order,
+       ci.processed AS cover_processed
      FROM rooms.rooms r
      LEFT JOIN LATERAL (
-       SELECT id, s3_key, is_cover, sort_order
+       SELECT id, s3_key, is_cover, sort_order, processed
        FROM rooms.room_images
        WHERE room_id = r.id
        ORDER BY is_cover DESC, sort_order ASC, id ASC
@@ -283,10 +286,11 @@ export async function findByNumber(
        ci.id AS cover_id,
        ci.s3_key AS cover_s3_key,
        ci.is_cover AS cover_is_cover,
-       ci.sort_order AS cover_sort_order
+       ci.sort_order AS cover_sort_order,
+       ci.processed AS cover_processed
      FROM rooms.rooms r
      LEFT JOIN LATERAL (
-       SELECT id, s3_key, is_cover, sort_order
+       SELECT id, s3_key, is_cover, sort_order, processed
        FROM rooms.room_images
        WHERE room_id = r.id
        ORDER BY is_cover DESC, sort_order ASC, id ASC

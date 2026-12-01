@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
 import {
   DeleteObjectsCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { UploadUrlInput } from "@hotel/shared";
+import { stripImageKeyExtension } from "../models/imageUrls";
 
 export const PRESIGNED_PUT_TTL_SECONDS = 300;
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -34,6 +36,13 @@ export interface HeadObjectResult {
   contentType?: string;
 }
 
+export interface PutObjectBufferParams {
+  key: string;
+  body: Buffer;
+  contentType: string;
+  cacheControl?: string;
+}
+
 export interface ImageStorage {
   createPresignedPutUrl(params: {
     key: string;
@@ -41,6 +50,8 @@ export interface ImageStorage {
     expiresInSeconds?: number;
   }): Promise<string>;
   headObject(key: string): Promise<HeadObjectResult>;
+  getObjectBuffer(key: string): Promise<Buffer>;
+  putObjectBuffer(params: PutObjectBufferParams): Promise<void>;
   deleteObjects(keys: readonly string[]): Promise<void>;
 }
 
@@ -71,9 +82,7 @@ export function buildVariantKeys(key: string): string[] {
   if (!trimmed) {
     return [];
   }
-  const lastSlash = trimmed.lastIndexOf("/");
-  const lastDot = trimmed.lastIndexOf(".");
-  const base = lastDot > lastSlash ? trimmed.slice(0, lastDot) : trimmed;
+  const base = stripImageKeyExtension(trimmed);
   return IMAGE_VARIANT_WIDTHS.map((width) => `${base}-${width}.webp`);
 }
 
@@ -99,6 +108,31 @@ export function resolveS3StorageConfig(overrides: Partial<S3StorageConfig> = {})
     accessKey: overrides.accessKey ?? process.env.S3_ACCESS_KEY?.trim() ?? "minioadmin",
     secretKey: overrides.secretKey ?? process.env.S3_SECRET_KEY?.trim() ?? "minioadmin",
   };
+}
+
+async function bodyToBuffer(body: unknown): Promise<Buffer> {
+  if (!body) {
+    throw new Error("S3 object body is empty");
+  }
+  if (Buffer.isBuffer(body)) {
+    return body;
+  }
+  if (
+    typeof body === "object" &&
+    "transformToByteArray" in body &&
+    typeof (body as { transformToByteArray?: unknown }).transformToByteArray === "function"
+  ) {
+    const bytes = await (body as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray();
+    return Buffer.from(bytes);
+  }
+  if (Symbol.asyncIterator in (body as object)) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of body as AsyncIterable<Uint8Array | Buffer | string>) {
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+  throw new Error("Unsupported S3 object body type");
 }
 
 /** Creates an S3/MinIO-backed `ImageStorage` using AWS SDK v3 presigned URLs and object commands. */
@@ -150,6 +184,28 @@ export function createS3ImageStorage(
         }
         throw err;
       }
+    },
+
+    async getObjectBuffer(key): Promise<Buffer> {
+      const res = await s3.send(
+        new GetObjectCommand({
+          Bucket: resolved.bucket,
+          Key: key,
+        }),
+      );
+      return bodyToBuffer(res.Body);
+    },
+
+    async putObjectBuffer(params): Promise<void> {
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: resolved.bucket,
+          Key: params.key,
+          Body: params.body,
+          ContentType: params.contentType,
+          ...(params.cacheControl ? { CacheControl: params.cacheControl } : {}),
+        }),
+      );
     },
 
     async deleteObjects(keys): Promise<void> {

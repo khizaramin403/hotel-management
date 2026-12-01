@@ -16,6 +16,7 @@ import {
 import { resetMockInitForTests } from "@/lib/api/client";
 import { addMockBooking, resetMockDb } from "../db";
 import { teardownMocks } from "../index";
+import { buildRoomImageUrls } from "../seed/rooms";
 
 function makeBooking(overrides: Partial<Booking> = {}): Booking {
   return {
@@ -343,6 +344,20 @@ describe("mock rooms module", () => {
     await expect(getRoom(created.id)).rejects.toMatchObject({
       status: 404,
       code: "NOT_FOUND",
+    });
+  });
+
+  it("uses original key before processed and -400/-800/-1600 WebP variant naming once processed", () => {
+    expect(buildRoomImageUrls("rooms/1/photo.jpg", false)).toEqual({
+      sm: "/images/rooms/1/photo.jpg",
+      md: "/images/rooms/1/photo.jpg",
+      lg: "/images/rooms/1/photo.jpg",
+    });
+
+    expect(buildRoomImageUrls("rooms/1/photo.jpg", true)).toEqual({
+      sm: "/images/rooms/1/photo-400.webp",
+      md: "/images/rooms/1/photo-800.webp",
+      lg: "/images/rooms/1/photo-1600.webp",
     });
   });
 });

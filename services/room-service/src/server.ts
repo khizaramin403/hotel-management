@@ -1,6 +1,14 @@
-import { createLogger, createPool, createRedis, gracefulShutdown } from "@hotel/service-kit";
+import {
+  closeAllQueues,
+  createLogger,
+  createPool,
+  createRedis,
+  getQueue,
+  gracefulShutdown,
+} from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
+import { IMAGE_RESIZE_QUEUE_NAME } from "./services/imageResizeService";
 
 function start(): void {
   loadRootEnv();
@@ -13,9 +21,12 @@ function start(): void {
   });
   const redis = createRedis(env.REDIS_URL, { logger });
 
+  getQueue(IMAGE_RESIZE_QUEUE_NAME, { redisUrl: env.REDIS_URL, logger });
+
   const app = createApp({
     db: pool,
     redis,
+    redisUrl: env.REDIS_URL,
     trustProxy: env.trustProxy,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
@@ -44,10 +55,14 @@ function start(): void {
         ? "room-service port already in use"
         : "room-service server error",
     );
-    void Promise.allSettled([pool.end(), redis.quit()]).finally(() => process.exit(1));
+    void Promise.allSettled([closeAllQueues(), pool.end(), redis.quit()]).finally(() =>
+      process.exit(1),
+    );
   });
 
-  gracefulShutdown(server, [() => pool.end(), () => redis.quit()], { logger });
+  gracefulShutdown(server, [() => closeAllQueues(), () => pool.end(), () => redis.quit()], {
+    logger,
+  });
 }
 
 start();
