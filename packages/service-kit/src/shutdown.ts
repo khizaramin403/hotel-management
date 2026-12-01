@@ -1,5 +1,6 @@
 import type http from "node:http";
 import type { Logger } from "./logger";
+import { closeSentry } from "./sentry";
 
 export type ShutdownCloser = () => Promise<unknown> | unknown;
 
@@ -86,6 +87,8 @@ export function gracefulShutdown(
         options.logger?.error({ err }, "shutdown closer failed");
       }
     }
+
+    await closeSentry();
 
     clearTimeout(timer);
     detach();

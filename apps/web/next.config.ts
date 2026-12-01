@@ -1,5 +1,29 @@
+import { execSync } from "node:child_process";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import type { RemotePattern } from "next/dist/shared/lib/image-config";
+
+function resolveGitRelease(): string | undefined {
+  const fromEnv =
+    process.env.SENTRY_RELEASE?.trim() ||
+    process.env.NEXT_PUBLIC_SENTRY_RELEASE?.trim() ||
+    process.env.GIT_SHA?.trim();
+  if (fromEnv) {
+    return fromEnv;
+  }
+
+  try {
+    const sha = execSync("git rev-parse --short HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
+      encoding: "utf8",
+    }).trim();
+    return sha.length > 0 ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const sentryRelease = resolveGitRelease();
 
 function buildRemotePatterns(): RemotePattern[] {
   const patterns: RemotePattern[] = [
@@ -55,6 +79,14 @@ function buildRemotePatterns(): RemotePattern[] {
 
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT_STANDALONE === "true" ? { output: "standalone" as const } : {}),
+  ...(sentryRelease
+    ? {
+        env: {
+          NEXT_PUBLIC_SENTRY_RELEASE: sentryRelease,
+          SENTRY_RELEASE: sentryRelease,
+        },
+      }
+    : {}),
   allowedDevOrigins: [
     "localhost",
     "127.0.0.1",
@@ -84,4 +116,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  silent: true,
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+  },
+  ...(sentryRelease ? { release: { name: sentryRelease } } : {}),
+});

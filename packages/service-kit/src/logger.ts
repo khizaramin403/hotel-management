@@ -1,4 +1,5 @@
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from "pino";
+import { getRequestId } from "./requestId";
 
 export type { Logger };
 
@@ -11,16 +12,47 @@ export interface CreateLoggerOptions {
 const DEFAULT_REDACT_PATHS = [
   "password",
   "passwordHash",
+  "newPassword",
+  "currentPassword",
   "token",
+  "accessToken",
   "refreshToken",
+  "authorization",
+  "cookie",
+  "cookies",
   "*.password",
   "*.passwordHash",
+  "*.newPassword",
+  "*.currentPassword",
   "*.token",
+  "*.accessToken",
   "*.refreshToken",
+  "*.authorization",
+  "*.cookie",
+  "*.cookies",
+  "headers.authorization",
+  "headers.cookie",
+  'headers["set-cookie"]',
   "req.headers.authorization",
   "req.headers.cookie",
+  'req.headers["set-cookie"]',
+  "*.headers.authorization",
+  "*.headers.cookie",
+  '*.headers["set-cookie"]',
   'res.headers["set-cookie"]',
 ];
+
+/** Returns the default log level for an environment (`silent` in test, `debug` in development, `info` in production). */
+export function getDefaultLogLevel(nodeEnv: string | undefined = process.env.NODE_ENV): string {
+  switch (nodeEnv) {
+    case "test":
+      return "silent";
+    case "development":
+      return "debug";
+    default:
+      return "info";
+  }
+}
 
 /** Determines whether human-readable pretty logging should be enabled. */
 export function shouldUsePrettyLogger(prettyOption?: boolean, hasCustomStream = false): boolean {
@@ -33,13 +65,17 @@ export function shouldUsePrettyLogger(prettyOption?: boolean, hasCustomStream = 
   return (process.env.NODE_ENV ?? "development") === "development";
 }
 
-/** Creates a structured Pino logger scoped to a service, using pretty formatting in development. */
+/** Creates a structured Pino logger scoped to a service, merging active requestId and redacting sensitive fields. */
 export function createLogger(serviceName: string, options: CreateLoggerOptions = {}): Logger {
   const usePretty = shouldUsePrettyLogger(options.pretty, Boolean(options.stream));
   const pinoOptions: LoggerOptions = {
     name: serviceName,
     base: { service: serviceName },
-    level: options.level ?? process.env.LOG_LEVEL ?? "info",
+    level: options.level ?? process.env.LOG_LEVEL ?? getDefaultLogLevel(),
+    mixin() {
+      const reqId = getRequestId();
+      return reqId ? { requestId: reqId } : {};
+    },
     redact: {
       paths: DEFAULT_REDACT_PATHS,
       censor: "[REDACTED]",

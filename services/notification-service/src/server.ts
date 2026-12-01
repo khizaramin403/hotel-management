@@ -5,6 +5,7 @@ import {
   createRedis,
   getQueue,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { createApp } from "./app";
@@ -13,6 +14,7 @@ import { getEnv, loadRootEnv } from "./config/env";
 function start(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "notification-service", environment: env.NODE_ENV });
   const logger = createLogger("notification-service", { level: env.LOG_LEVEL });
 
   if (!env.DATABASE_URL) {

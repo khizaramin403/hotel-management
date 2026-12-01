@@ -5,6 +5,7 @@ import {
   createRedis,
   getQueue,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -13,6 +14,7 @@ import { IMAGE_RESIZE_QUEUE_NAME } from "./services/imageResizeService";
 function start(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "room-service", environment: env.NODE_ENV });
   const logger = createLogger("room-service", { level: env.LOG_LEVEL });
   const pool = createPool({
     connectionString: env.DATABASE_URL,

@@ -5,6 +5,7 @@ import {
   createQueueConnection,
   getQueue,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -15,6 +16,7 @@ import { createNotificationWorker } from "./workers/notificationProcessor";
 function startWorker(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "notification-worker", environment: env.NODE_ENV });
   const logger = createLogger("notification-worker", { level: env.LOG_LEVEL });
 
   const pool = env.DATABASE_URL

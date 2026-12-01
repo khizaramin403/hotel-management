@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseEnv } from "@hotel/service-kit";
+import { getDefaultLogLevel, parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
 export const bookingEnvSchema = z.object({
@@ -15,12 +15,13 @@ export const bookingEnvSchema = z.object({
   ROOM_SERVICE_URL: z.string().min(1).default("http://127.0.0.1:3002"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
-  LOG_LEVEL: z.string().min(1).default("info"),
+  LOG_LEVEL: z.string().min(1).optional(),
 });
 
 export type TrustProxySetting = number | string | boolean;
 
-export type BookingEnv = z.infer<typeof bookingEnvSchema> & {
+export type BookingEnv = Omit<z.infer<typeof bookingEnvSchema>, "LOG_LEVEL"> & {
+  LOG_LEVEL: string;
   port: number;
   trustProxy: TrustProxySetting;
 };
@@ -112,6 +113,7 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
   const parsed = parseEnv(bookingEnvSchema, source);
   return {
     ...parsed,
+    LOG_LEVEL: parsed.LOG_LEVEL ?? getDefaultLogLevel(parsed.NODE_ENV),
     port: parsed.PORT ?? parsed.BOOKING_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
   };

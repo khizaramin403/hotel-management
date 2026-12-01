@@ -62,7 +62,7 @@ export async function processNotificationJob(
           text: rendered.text,
         });
         deps.logger.info(
-          { jobName, bookingId: payload.bookingId, to: payload.guestEmail },
+          { jobName, bookingId: payload.bookingId, userId: payload.userId },
           "sent booking confirmation email",
         );
       }
@@ -102,7 +102,7 @@ export async function processNotificationJob(
         text: rendered.text,
       });
       deps.logger.info(
-        { jobName, bookingId: payload.bookingId, to: payload.guestEmail },
+        { jobName, bookingId: payload.bookingId, userId: payload.userId },
         "sent booking cancellation email",
       );
       return;

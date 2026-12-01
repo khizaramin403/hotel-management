@@ -47,6 +47,7 @@ export {
 export { closeDefaultLimiterRedis, ipKeyGenerator, limiter, type LimiterOptions } from "./limiter";
 export {
   createLogger,
+  getDefaultLogLevel,
   shouldUsePrettyLogger,
   type CreateLoggerOptions,
   type Logger,
@@ -61,9 +62,18 @@ export {
   type QueueJobNameFor,
 } from "./queue";
 export { createRedis, type CreateRedisOptions } from "./redis";
-export { requestId } from "./requestId";
+export { requestId, getRequestId } from "./requestId";
 export { created, ok, type ResponseMeta } from "./response";
 export { internalOnly, originCheck, parseAllowedOrigins } from "./security";
+export {
+  captureException,
+  closeSentry,
+  initSentry,
+  isSentryEnabled,
+  resolveGitRelease,
+  scrubSentryEvent,
+  type InitSentryOptions,
+} from "./sentry";
 export { gracefulShutdown, type GracefulShutdownOptions, type ShutdownCloser } from "./shutdown";
 export type { AuthUser } from "./types";
 export { validate, type ValidationTarget } from "./validate";

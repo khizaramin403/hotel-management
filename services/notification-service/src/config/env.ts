@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseEnv } from "@hotel/service-kit";
+import { getDefaultLogLevel, parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
 export const notificationEnvSchema = z.object({
@@ -18,12 +18,13 @@ export const notificationEnvSchema = z.object({
   VAPID_SUBJECT: z.string().min(1).default("mailto:noreply@hotel.local"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
-  LOG_LEVEL: z.string().min(1).default("info"),
+  LOG_LEVEL: z.string().min(1).optional(),
 });
 
 export type TrustProxySetting = number | string | boolean;
 
-export type NotificationEnv = z.infer<typeof notificationEnvSchema> & {
+export type NotificationEnv = Omit<z.infer<typeof notificationEnvSchema>, "LOG_LEVEL"> & {
+  LOG_LEVEL: string;
   port: number;
   trustProxy: TrustProxySetting;
 };
@@ -115,6 +116,7 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
   const parsed = parseEnv(notificationEnvSchema, source);
   return {
     ...parsed,
+    LOG_LEVEL: parsed.LOG_LEVEL ?? getDefaultLogLevel(parsed.NODE_ENV),
     port: parsed.PORT ?? parsed.NOTIFICATION_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
   };

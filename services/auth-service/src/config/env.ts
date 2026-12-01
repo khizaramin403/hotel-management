@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseEnv } from "@hotel/service-kit";
+import { getDefaultLogLevel, parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
 export const authEnvSchema = z.object({
@@ -14,12 +14,13 @@ export const authEnvSchema = z.object({
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
   ENABLE_DOCS: z.string().optional(),
-  LOG_LEVEL: z.string().min(1).default("info"),
+  LOG_LEVEL: z.string().min(1).optional(),
 });
 
 export type TrustProxySetting = number | string | boolean;
 
-export type AuthEnv = z.infer<typeof authEnvSchema> & {
+export type AuthEnv = Omit<z.infer<typeof authEnvSchema>, "LOG_LEVEL"> & {
+  LOG_LEVEL: string;
   port: number;
   trustProxy: TrustProxySetting;
   enableDocs: boolean;
@@ -121,6 +122,7 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
   const parsed = parseEnv(authEnvSchema, source);
   return {
     ...parsed,
+    LOG_LEVEL: parsed.LOG_LEVEL ?? getDefaultLogLevel(parsed.NODE_ENV),
     port: parsed.PORT ?? parsed.AUTH_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
     enableDocs: shouldEnableDocs(parsed.ENABLE_DOCS, parsed.NODE_ENV),

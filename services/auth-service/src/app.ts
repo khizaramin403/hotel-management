@@ -48,6 +48,7 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
   const trustProxy =
     options.trustProxy ??
     parseTrustProxy(process.env.TRUST_PROXY, process.env.NODE_ENV ?? "development");
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
   const enableDocs =
     options.enableDocs ??
     shouldEnableDocs(process.env.ENABLE_DOCS, process.env.NODE_ENV ?? "development");
@@ -109,6 +110,11 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
     );
   }
   app.use(healthRouter("auth-service", { db: options.db, redis: options.redis }));
+  if (!isProduction) {
+    app.get("/api/v1/auth/dev/sentry-test", () => {
+      throw new Error("Sentry backend test error (dev only)");
+    });
+  }
   if (enableDocs) {
     app.use("/docs", createDocsRouter());
   }

@@ -6,6 +6,7 @@ import {
   createRedis,
   getQueue,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { getEnv, loadRootEnv } from "./config/env";
 import { createRoomCache } from "./services/cache";
@@ -15,6 +16,7 @@ import { createS3ImageStorage } from "./services/s3Storage";
 function startWorker(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "room-worker", environment: env.NODE_ENV });
   const logger = createLogger("room-worker", { level: env.LOG_LEVEL });
 
   const pool = createPool({

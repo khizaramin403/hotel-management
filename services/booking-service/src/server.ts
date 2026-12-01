@@ -4,6 +4,7 @@ import {
   createPool,
   createRedis,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -11,6 +12,7 @@ import { getEnv, loadRootEnv } from "./config/env";
 function start(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "booking-service", environment: env.NODE_ENV });
   const logger = createLogger("booking-service", { level: env.LOG_LEVEL });
   const pool = createPool({
     connectionString: env.DATABASE_URL,

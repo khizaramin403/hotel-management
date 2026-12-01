@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@hotel/shared": "workspace:*",
+    "@sentry/node": "^11.21.0",
     "bullmq": "^6.7.10",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.5",

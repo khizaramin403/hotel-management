@@ -1,4 +1,10 @@
-import { createLogger, createPool, createRedis, gracefulShutdown } from "@hotel/service-kit";
+import {
+  createLogger,
+  createPool,
+  createRedis,
+  gracefulShutdown,
+  initSentry,
+} from "@hotel/service-kit";
 import type { SignOptions } from "jsonwebtoken";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -6,6 +12,7 @@ import { getEnv, loadRootEnv } from "./config/env";
 function start(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "auth-service", environment: env.NODE_ENV });
   const logger = createLogger("auth-service", { level: env.LOG_LEVEL });
   const pool = createPool({
     connectionString: env.DATABASE_URL,

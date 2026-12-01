@@ -5,6 +5,7 @@ import {
   createQueueConnection,
   getQueue,
   gracefulShutdown,
+  initSentry,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -17,6 +18,7 @@ import {
 function startWorker(): void {
   loadRootEnv();
   const env = getEnv();
+  initSentry({ serviceName: "booking-worker", environment: env.NODE_ENV });
   const logger = createLogger("booking-worker", { level: env.LOG_LEVEL });
   const pool = createPool({
     connectionString: env.DATABASE_URL,

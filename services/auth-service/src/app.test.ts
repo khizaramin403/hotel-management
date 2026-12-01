@@ -132,4 +132,28 @@ describe("auth-service app scaffold", () => {
     expect(badRes.status).toBe(503);
     expect(badRes.body).toMatchObject({ status: "degraded", checks: { db: "down", redis: "ok" } });
   });
+
+  it("exposes /api/v1/auth/dev/sentry-test only outside production", async () => {
+    const devApp = createApp({ isProduction: false, logger });
+    const devRes = await request(devApp).get("/api/v1/auth/dev/sentry-test");
+    expect(devRes.status).toBe(500);
+    expect(devRes.body).toEqual({
+      success: false,
+      error: {
+        code: ERROR_CODE.INTERNAL_ERROR,
+        message: "Internal server error",
+      },
+    });
+
+    const prodApp = createApp({ isProduction: true, logger });
+    const prodRes = await request(prodApp).get("/api/v1/auth/dev/sentry-test");
+    expect(prodRes.status).toBe(404);
+    expect(prodRes.body).toEqual({
+      success: false,
+      error: {
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Route not found",
+      },
+    });
+  });
 });

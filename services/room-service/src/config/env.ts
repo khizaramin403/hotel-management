@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseEnv } from "@hotel/service-kit";
+import { getDefaultLogLevel, parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
 export const roomEnvSchema = z
@@ -21,7 +21,7 @@ export const roomEnvSchema = z
     IMAGE_BASE_URL: z.string().min(1).default("/images"),
     ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
     TRUST_PROXY: z.string().optional(),
-    LOG_LEVEL: z.string().min(1).default("info"),
+    LOG_LEVEL: z.string().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
@@ -44,7 +44,8 @@ export const roomEnvSchema = z
 
 export type TrustProxySetting = number | string | boolean;
 
-export type RoomEnv = z.infer<typeof roomEnvSchema> & {
+export type RoomEnv = Omit<z.infer<typeof roomEnvSchema>, "LOG_LEVEL"> & {
+  LOG_LEVEL: string;
   port: number;
   trustProxy: TrustProxySetting;
 };
@@ -136,6 +137,7 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
   const parsed = parseEnv(roomEnvSchema, source);
   return {
     ...parsed,
+    LOG_LEVEL: parsed.LOG_LEVEL ?? getDefaultLogLevel(parsed.NODE_ENV),
     port: parsed.PORT ?? parsed.ROOM_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
   };
