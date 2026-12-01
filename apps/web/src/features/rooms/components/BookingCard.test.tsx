@@ -256,7 +256,7 @@ describe("BookingCard", () => {
   it("opens the Drawer below 992px when clicking the mobile date selector trigger", async () => {
     renderBookingCard();
 
-    fireEvent.click(screen.getByRole("button", { name: "Choose stay dates and guests" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose stay dates and guests/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Select dates and guests")).toBeDefined();

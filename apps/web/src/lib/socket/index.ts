@@ -1,14 +1,24 @@
-import { parseMockModules } from "@/mocks";
-import { MockSocket } from "@/mocks/socket";
 import { RealSocket } from "./realSocket";
 import type { SocketClient } from "./types";
 
 const DEFAULT_SOCKET_URL = "http://localhost:8080";
 
+function parseEnabledMockModules(rawValue: string | undefined): Set<string> {
+  if (!rawValue) {
+    return new Set();
+  }
+  return new Set(
+    rawValue
+      .split(",")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => entry.length > 0),
+  );
+}
+
 export function isChatMockEnabled(): boolean {
   return (
     process.env.NEXT_PUBLIC_USE_MOCKS === "true" &&
-    parseMockModules(process.env.NEXT_PUBLIC_MOCK_MODULES).has("chat")
+    parseEnabledMockModules(process.env.NEXT_PUBLIC_MOCK_MODULES).has("chat")
   );
 }
 
@@ -24,7 +34,9 @@ export function getSocketUrl(): string {
 }
 
 export function createSocketClient(): SocketClient {
-  if (isChatMockEnabled()) {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && isChatMockEnabled()) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { MockSocket } = require("@/mocks/socket") as typeof import("@/mocks/socket");
     return new MockSocket();
   }
   return new RealSocket(getSocketUrl());

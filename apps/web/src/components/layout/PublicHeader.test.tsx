@@ -58,7 +58,7 @@ describe("PublicHeader logout", () => {
       </Provider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("button", { name: /account menu/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Log out")).toBeDefined();

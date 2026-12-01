@@ -382,7 +382,6 @@ function BookingCardContent({
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          aria-label="Choose stay dates and guests"
           className="flex min-h-[44px] min-w-0 cursor-pointer flex-col justify-center border-0 bg-transparent p-0 text-left"
         >
           <Price
@@ -394,6 +393,7 @@ function BookingCardContent({
             <CalendarOutlined className="text-[14px]" aria-hidden="true" />
             <span className="truncate">{mobileDatesLabel}</span>
           </span>
+          <span className="sr-only"> — Choose stay dates and guests</span>
         </button>
 
         <div className="w-[140px] shrink-0">{renderBookButton("mobile-book-now")}</div>

@@ -187,11 +187,11 @@ export function PublicHeader() {
               <Dropdown menu={{ items: dropdownItems }} trigger={["click"]} placement="bottomRight">
                 <button
                   type="button"
-                  aria-label="Account menu"
                   className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent px-2 py-1 text-left transition-colors hover:bg-green-50 lg:min-h-[40px]"
                 >
                   <Avatar
                     size={32}
+                    aria-hidden="true"
                     className="bg-green-600 font-sans text-[13px] font-medium text-neutral-0"
                   >
                     {getUserInitials(user.name)}
@@ -199,6 +199,7 @@ export function PublicHeader() {
                   <span className="hidden font-sans text-[14px] font-medium text-ink sm:inline">
                     {user.name}
                   </span>
+                  <span className="sr-only"> account menu</span>
                 </button>
               </Dropdown>
             </>

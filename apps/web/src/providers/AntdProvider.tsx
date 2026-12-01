@@ -142,6 +142,13 @@ const theme: ThemeConfig = {
       itemActiveColor: "#FFFFFF",
       itemActiveColorHover: "#FFFFFF",
     },
+    Breadcrumb: {
+      itemColor: "#5B6472",
+      linkColor: "#5B6472",
+      linkHoverColor: "#1F4D45",
+      lastItemColor: "#1F2933",
+      separatorColor: "#5B6472",
+    },
     Skeleton: {
       gradientFromColor: "#EFEDE6",
       gradientToColor: "#F7F6F2",
