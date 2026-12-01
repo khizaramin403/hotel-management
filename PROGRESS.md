@@ -91,3 +91,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-12-01 | STEP 7.13 | manual check passed: realtime chat, calls, booking expiry, email, push, images
 2026-12-01 | STEP 8.1 | Created multi-stage Node 22 alpine Dockerfiles, .dockerignore, .env.prod.example, and docker-compose.prod.yml for web, services, workers, and infra, and built and started the stack
 2026-12-01 | STEP 8.2 | Created infra/nginx/nginx.conf with API/WebSocket/web routing, /internal 404 blocking, rate limiting, gzip, security headers, static caching, and certbot HTTPS template, and wired and verified nginx in docker-compose.prod.yml
+2026-12-01 | STEP 8.3 | Added infra/pm2/ecosystem.config.js, wired DB/Redis degraded /health checks and gap-free SIGTERM shutdown across all 5 services and 3 workers, and added shutdown and health tests in @hotel/service-kit

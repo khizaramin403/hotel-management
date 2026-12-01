@@ -107,11 +107,13 @@ describe("auth-service app scaffold", () => {
   });
 
   it("reports degraded status on GET /health when db or redis is down", async () => {
+    type AppOpts = NonNullable<Parameters<typeof createApp>[0]>;
     const healthyApp = createApp({
-      db: { query: jest.fn().mockResolvedValue({ rows: [] }) },
-      redis: { ping: jest.fn().mockResolvedValue("PONG") } as unknown as NonNullable<
-        Parameters<typeof createApp>[0]
-      >["redis"],
+      db: { query: jest.fn().mockResolvedValue({ rows: [] }) } as unknown as AppOpts["db"],
+      redis: {
+        ping: jest.fn().mockResolvedValue("PONG"),
+        call: jest.fn().mockResolvedValue("mock-sha"),
+      } as unknown as AppOpts["redis"],
       logger,
     });
     const okRes = await request(healthyApp).get("/health");
@@ -119,10 +121,11 @@ describe("auth-service app scaffold", () => {
     expect(okRes.body).toMatchObject({ status: "ok", checks: { db: "ok", redis: "ok" } });
 
     const degradedApp = createApp({
-      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) },
-      redis: { ping: jest.fn().mockResolvedValue("PONG") } as unknown as NonNullable<
-        Parameters<typeof createApp>[0]
-      >["redis"],
+      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) } as unknown as AppOpts["db"],
+      redis: {
+        ping: jest.fn().mockResolvedValue("PONG"),
+        call: jest.fn().mockResolvedValue("mock-sha"),
+      } as unknown as AppOpts["redis"],
       logger,
     });
     const badRes = await request(degradedApp).get("/health");

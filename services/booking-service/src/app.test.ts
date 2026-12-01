@@ -104,11 +104,10 @@ describe("booking-service app scaffold", () => {
   });
 
   it("reports degraded status on GET /health when db or redis is down", async () => {
+    type AppOpts = NonNullable<Parameters<typeof createApp>[0]>;
     const degradedApp = createApp({
-      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) },
-      redis: { ping: jest.fn().mockRejectedValue(new Error("redis down")) } as unknown as NonNullable<
-        Parameters<typeof createApp>[0]
-      >["redis"],
+      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) } as unknown as AppOpts["db"],
+      redis: { ping: jest.fn().mockRejectedValue(new Error("redis down")) } as unknown as AppOpts["redis"],
       logger,
     });
     const res = await request(degradedApp).get("/health");
