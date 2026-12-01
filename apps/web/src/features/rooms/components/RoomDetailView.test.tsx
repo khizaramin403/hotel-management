@@ -225,7 +225,7 @@ describe("RoomDetailView", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeDefined();
-      expect(screen.getByText("Could not load room details")).toBeDefined();
+      expect(screen.getByText("Could not reach the server.")).toBeDefined();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

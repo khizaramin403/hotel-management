@@ -20,6 +20,14 @@ const paymentIdParamSchema = z.object({
   paymentId: z.coerce.number().int().positive(),
 });
 
+import type { RequestHandler } from "express";
+import type Redis from "ioredis";
+import { createBookingRateLimiters } from "../middleware/rateLimiters";
+
+const passThrough: RequestHandler = (_req, _res, next) => {
+  next();
+};
+
 export interface BookingRouterOptions {
   accessSecret?: string;
   roomClient?: RoomClient;
@@ -27,6 +35,8 @@ export interface BookingRouterOptions {
   internalKey?: string;
   paymentWebhookSecret?: string;
   hooks?: Partial<BookingLifecycleHooks>;
+  redis?: Redis;
+  rateLimitPrefix?: string;
   isProduction?: boolean;
   logger?: Logger;
   controller?: BookingController;
@@ -37,6 +47,14 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
   const router = Router();
   const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
   const authenticate = createAuthenticate({ secret: options.accessSecret });
+  const redisClient =
+    options.redis && typeof options.redis.call === "function" ? options.redis : null;
+  const limiters = redisClient
+    ? createBookingRateLimiters({
+        redis: redisClient,
+        prefix: options.rateLimitPrefix,
+      })
+    : null;
   const bookingController =
     options.controller ??
     createBookingController(
@@ -61,6 +79,7 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
 
   router.post(
     "/webhooks/payment",
+    limiters?.webhookLimiter ?? passThrough,
     express.raw({ type: "*/*", limit: "100kb" }),
     bookingController.handlePaymentWebhook,
   );
@@ -68,6 +87,7 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
   if (!isProduction) {
     router.post(
       "/dev/payments/:paymentId/simulate",
+      limiters?.webhookLimiter ?? passThrough,
       validate(paymentIdParamSchema, "params"),
       validate(simulatePaymentSchema, "body"),
       bookingController.simulatePayment,

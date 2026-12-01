@@ -129,6 +129,7 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
       "/api/v1/bookings",
       createBookingRouter(options.db, {
         accessSecret: options.jwtAccessSecret,
+        redis: options.redis,
         isProduction: options.isProduction,
         controller: bookingController,
       }),

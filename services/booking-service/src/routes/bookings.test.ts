@@ -305,6 +305,24 @@ describe("POST /api/v1/bookings", () => {
     expect(replayRes.body.success).toBe(true);
     expect(replayRes.body.data.id).toBe(res.body.data.id);
     expect(replayRes.body.data).toEqual(res.body.data);
+
+    // Different guest reusing the same Idempotency-Key does NOT receive Guest A's booking.
+    const guestBToken = signTestAccessJwt({ id: 95002, role: "guest", name: "Other Guest" });
+    const crossUserRes = await request(app)
+      .post("/api/v1/bookings")
+      .set("Cookie", `access_token=${guestBToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({
+        roomId: 9001,
+        checkIn: futureDateUtc(15),
+        checkOut: futureDateUtc(17),
+        guests: 1,
+      });
+
+    expect(crossUserRes.status).toBe(201);
+    expect(crossUserRes.body.success).toBe(true);
+    expect(crossUserRes.body.data.id).not.toBe(res.body.data.id);
+    expect(crossUserRes.body.data.userId).toBe(95002);
   });
 
   it("handles concurrent idempotent race via unique violation and returns 200", async () => {

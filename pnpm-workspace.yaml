@@ -9,3 +9,7 @@ allowBuilds:
   argon2: true
   "@scarf/scarf": false
   msgpackr-extract: false
+overrides:
+  "node-pg-migrate>glob": ">=14.0.6"
+  "glob>minimatch": ">=11.0.1"
+  "cross-env>cross-spawn": ">=7.1.0"

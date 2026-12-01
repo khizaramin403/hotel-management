@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import type { RemotePattern } from "next/dist/shared/lib/image-config";
+import { getWebSecurityHeaders } from "./src/lib/csp";
 
 function resolveGitRelease(): string | undefined {
   const fromEnv =
@@ -101,6 +102,14 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["antd", "@ant-design/icons", "recharts"],
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: getWebSecurityHeaders(),
+      },
+    ];
   },
   async rewrites() {
     const gatewayUrl = (process.env.GATEWAY_URL?.trim() || "http://localhost:8080").replace(

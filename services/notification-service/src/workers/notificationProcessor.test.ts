@@ -1,7 +1,7 @@
 import { createLogger, DEFAULT_QUEUE_JOB_OPTIONS } from "@hotel/service-kit";
 import { JOB_NAME } from "@hotel/shared";
 import { UnrecoverableError } from "bullmq";
-import type { Transporter } from "nodemailer";
+import type { SendMailOptions, Transporter } from "nodemailer";
 import { createMailer } from "../services/mailer";
 import type { PushPayload, PushService, SendPushSummary } from "../services/pushService";
 import {
@@ -13,7 +13,9 @@ import {
   processNotificationJob,
 } from "./notificationProcessor";
 
-function createMockTransport(sendImpl?: Transporter["sendMail"]) {
+type MockSendMail = (mailOptions: SendMailOptions) => Promise<{ messageId: string }>;
+
+function createMockTransport(sendImpl?: MockSendMail) {
   const sendMail = jest.fn(
     sendImpl ?? (async () => ({ messageId: "mock-msg-1" })),
   );

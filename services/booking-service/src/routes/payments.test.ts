@@ -315,6 +315,7 @@ describe("Payment start, signed webhook, and dev simulate endpoints", () => {
     expect(confirmedHookSpy).toHaveBeenCalledTimes(1);
     expect(confirmedHookSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: booking.id, status: "confirmed" }),
+      { guestEmail: null },
     );
 
     // Repeated paid event -> 200 no-op, hook NOT called again

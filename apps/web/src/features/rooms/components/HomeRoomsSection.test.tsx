@@ -229,7 +229,7 @@ describe("HomeRoomsSection", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeDefined();
-      expect(screen.getByText("Could not load rooms")).toBeDefined();
+      expect(screen.getByText("Could not reach the server.")).toBeDefined();
     });
 
     listSpy.mockResolvedValueOnce({
