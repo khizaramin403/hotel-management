@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { Room } from "@hotel/shared";
 import { Price, RoomImage } from "@/components/ui";
 import { plural } from "@/lib/format";
-import { getRoomImageSrc } from "@/lib/images";
 
 export interface RoomCardProps {
   room: Room;
@@ -15,7 +14,6 @@ const ROOM_CARD_IMAGE_SIZES =
   "(min-width: 1600px) 270px, (min-width: 1200px) 368px, (min-width: 992px) 33vw, (min-width: 576px) 50vw, 100vw";
 
 export const RoomCard = memo(function RoomCard({ room }: RoomCardProps) {
-  const imageSrc = getRoomImageSrc(room.coverImage, "sm");
   const title = `${room.type} · Room ${room.number}`;
   const guestLabel = plural(room.capacity, "guest");
   const highlights = room.facilities.slice(0, 2).join(", ");
@@ -28,7 +26,8 @@ export const RoomCard = memo(function RoomCard({ room }: RoomCardProps) {
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
         <RoomImage
-          src={imageSrc}
+          image={room.coverImage}
+          context="card"
           alt={`${room.type} Room ${room.number} for up to ${guestLabel}`}
           width={400}
           height={300}

@@ -16,10 +16,10 @@ import {
   createRoomImageUploadUrl,
   deleteRoomImage,
   normalizeApiError,
+  queryKeys,
   saveRoomImage,
   setRoomImageCover,
 } from "@/lib/api";
-import { getRoomImageSrc } from "@/lib/images";
 import {
   addRoomImageInCache,
   removeRoomImageInCache,
@@ -172,6 +172,15 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
 
       if (!useMockMode) {
         revokeSafeObjectUrl(item.previewUrl);
+        // Mark queries stale without immediate refetch: original shows right away and resized variants load on next fetch.
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.rooms.detail(roomId),
+          refetchType: "none",
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.rooms.lists(),
+          refetchType: "none",
+        });
       }
 
       setPendingUploads((prev) => prev.filter((entry) => entry.localId !== item.localId));
@@ -418,7 +427,8 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <RoomImage
-                      src={getRoomImageSrc(image, "sm")}
+                      image={image}
+                      context="card"
                       alt={`${altPrefix} photo ${index + 1}`}
                       width={80}
                       height={60}

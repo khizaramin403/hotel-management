@@ -2,11 +2,37 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import type { Image as RoomImageModel, ImageUrls } from "@hotel/shared";
 import { PictureOutlined } from "@ant-design/icons";
-import { buildImageUrl, IMAGE_BLUR_DATA_URL } from "@/lib/images";
+import { buildImageUrl, getRoomImageSrc, IMAGE_BLUR_DATA_URL } from "@/lib/images";
+
+export type RoomImageContext = "card" | "detail" | "lightbox" | "hero";
+
+export const ROOM_IMAGE_CONTEXT_SIZE: Record<RoomImageContext, keyof ImageUrls> = {
+  card: "sm",
+  detail: "md",
+  lightbox: "lg",
+  hero: "lg",
+};
+
+export function resolveRoomImageSize(
+  context?: RoomImageContext,
+  size?: keyof ImageUrls,
+): keyof ImageUrls {
+  if (size) {
+    return size;
+  }
+  if (context) {
+    return ROOM_IMAGE_CONTEXT_SIZE[context];
+  }
+  return "sm";
+}
 
 export interface RoomImageProps {
   src?: string | null;
+  image?: Pick<RoomImageModel, "key" | "urls"> | null;
+  context?: RoomImageContext;
+  size?: keyof ImageUrls;
   alt: string;
   width: number;
   height: number;
@@ -18,6 +44,9 @@ export interface RoomImageProps {
 
 export function RoomImage({
   src,
+  image,
+  context,
+  size,
   alt,
   width,
   height,
@@ -26,7 +55,8 @@ export function RoomImage({
   priority,
   className = "",
 }: RoomImageProps) {
-  const resolvedSrc = buildImageUrl(src);
+  const targetSize = resolveRoomImageSize(context, size);
+  const resolvedSrc = src !== undefined ? buildImageUrl(src) : getRoomImageSrc(image, targetSize);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const hasFailed = resolvedSrc === null || failedSrc === resolvedSrc;
 

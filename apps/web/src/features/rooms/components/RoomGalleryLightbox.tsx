@@ -5,7 +5,6 @@ import type { Image } from "@hotel/shared";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { Button, Modal, Tooltip } from "antd";
 import { RoomImage } from "@/components/ui";
-import { getRoomImageSrc } from "@/lib/images";
 
 export interface RoomGalleryLightboxProps {
   open: boolean;
@@ -80,7 +79,8 @@ export function RoomGalleryLightbox({
       <div className="space-y-4">
         <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-line bg-neutral-100">
           <RoomImage
-            src={getRoomImageSrc(currentImage, "lg")}
+            image={currentImage}
+            context="lightbox"
             alt={`${roomTitle} photo ${safeIndex + 1} of ${Math.max(total, 1)}`}
             width={1600}
             height={1000}

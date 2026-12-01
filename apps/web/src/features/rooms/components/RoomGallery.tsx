@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Image } from "@hotel/shared";
 import { RoomImage } from "@/components/ui";
-import { getRoomImageSrc } from "@/lib/images";
 
 const RoomGalleryLightbox = dynamic(
   () => import("./RoomGalleryLightbox").then((mod) => mod.RoomGalleryLightbox),
@@ -70,7 +69,8 @@ export function RoomGallery({ images, coverImage, roomTitle }: RoomGalleryProps)
         className="relative block aspect-[16/10] w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-neutral-100 p-0 text-left transition-[border-color] duration-[120ms] hover:border-green-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 disabled:cursor-default disabled:hover:border-line"
       >
         <RoomImage
-          src={getRoomImageSrc(activeImage, "md")}
+          image={activeImage}
+          context="detail"
           alt={`${roomTitle} photo ${safeIndex + 1}`}
           width={800}
           height={500}
@@ -98,7 +98,8 @@ export function RoomGallery({ images, coverImage, roomTitle }: RoomGalleryProps)
                 }`}
               >
                 <RoomImage
-                  src={getRoomImageSrc(image, "sm")}
+                  image={image}
+                  context="card"
                   alt={`${roomTitle} thumbnail ${index + 1}`}
                   width={400}
                   height={300}

@@ -3,7 +3,6 @@
 import type { RoomDetail } from "@hotel/shared";
 import { Price, RoomImage } from "@/components/ui";
 import { formatDateRange, formatPrice, plural } from "@/lib/format";
-import { getRoomImageSrc } from "@/lib/images";
 
 export interface BookingSummaryCardProps {
   room: Pick<RoomDetail, "id" | "number" | "type" | "pricePerNight" | "coverImage" | "images">;
@@ -27,7 +26,6 @@ export function BookingSummaryCard({
   totalPrice,
 }: BookingSummaryCardProps) {
   const thumbnailImage = room.coverImage ?? room.images[0] ?? null;
-  const thumbnailSrc = getRoomImageSrc(thumbnailImage, "sm");
   const roomTitle = `${room.type} · Room ${room.number}`;
   const stayMeta = `${formatDateRange(checkIn, checkOut)} · ${plural(guests, "guest")}`;
 
@@ -38,7 +36,8 @@ export function BookingSummaryCard({
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-neutral-100">
         <RoomImage
-          src={thumbnailSrc}
+          image={thumbnailImage}
+          context="card"
           alt={roomTitle}
           width={400}
           height={250}

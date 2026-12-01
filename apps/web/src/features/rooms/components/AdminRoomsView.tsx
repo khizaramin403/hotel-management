@@ -10,7 +10,6 @@ import type { TableColumnsType } from "antd";
 import { EmptyState, ErrorState, PageHeader, RoomImage, StatusTag } from "@/components/ui";
 import { deactivateRoom, normalizeApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
-import { getRoomImageSrc } from "@/lib/images";
 import { useRoomsQuery } from "../hooks/useRoomsQuery";
 import {
   ADMIN_ROOMS_PAGE_SIZE_OPTIONS,
@@ -218,7 +217,8 @@ export function AdminRoomsView() {
         render: (_: unknown, record: Room) => (
           <div className="flex items-center gap-3">
             <RoomImage
-              src={getRoomImageSrc(record.coverImage, "sm")}
+              image={record.coverImage}
+              context="card"
               alt={`Room ${record.number}`}
               width={56}
               height={40}

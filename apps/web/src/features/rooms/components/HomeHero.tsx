@@ -5,6 +5,7 @@ export function HomeHero() {
     <section className="relative h-[280px] w-full overflow-hidden bg-green-800 md:h-[360px]">
       <RoomImage
         src="/images/hero.webp"
+        context="hero"
         alt="Grand Hotel exterior and rooms"
         width={1600}
         height={900}

@@ -255,8 +255,13 @@ describe("ImageUploader", () => {
         "save-image",
       ]);
       expect(within(screen.getByTestId("room-photo-77")).getByText("Cover")).toBeDefined();
+      const thumbImg = within(screen.getByTestId("room-photo-77")).getByAltText(
+        "Room 201 photo 1",
+      ) as HTMLImageElement;
+      expect(thumbImg.getAttribute("src")).toContain("room-05-new-sm.webp");
     });
 
+    expect(queryClient.getQueryState(queryKeys.rooms.detail(5))?.isInvalidated).toBe(true);
     expect(uploadUrlSpy).toHaveBeenCalledWith(5, { fileType: "image/webp" });
     expect(putSpy).toHaveBeenCalledWith(
       "https://s3.example.com/presigned-put",
@@ -388,4 +393,75 @@ describe("ImageUploader", () => {
 
     unsubscribe();
   }, 15_000);
+
+  it("shows error and Retry when real PUT to presigned URL fails and succeeds on Retry", async () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_MOCKS", "false");
+    vi.stubEnv("NEXT_PUBLIC_MOCK_MODULES", "");
+
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData<RoomDetail>(queryKeys.rooms.detail(8), makeRoomDetail(8, []));
+
+    vi.spyOn(roomsEndpoint, "createRoomImageUploadUrl").mockResolvedValue({
+      uploadUrl: "http://localhost:9000/hotel-images/rooms/8/photo.jpg?X-Amz-Expires=300",
+      key: "rooms/8/photo.jpg",
+    });
+
+    const putSpy = vi
+      .spyOn(axios, "put")
+      .mockRejectedValueOnce(new Error("S3 presigned PUT failed"))
+      .mockResolvedValueOnce({ status: 200 });
+
+    const originalSaved = makeRoomImage(88, {
+      key: "rooms/8/photo.jpg",
+      isCover: true,
+      urls: {
+        sm: "http://localhost:9000/hotel-images/rooms/8/photo.jpg",
+        md: "http://localhost:9000/hotel-images/rooms/8/photo.jpg",
+        lg: "http://localhost:9000/hotel-images/rooms/8/photo.jpg",
+      },
+    });
+    const saveImageSpy = vi.spyOn(roomsEndpoint, "saveRoomImage").mockResolvedValue(originalSaved);
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <AntdProvider>
+          <StatefulImageUploaderHarness queryClient={queryClient} roomId={8} mode="edit" />
+        </AntdProvider>
+      </QueryClientProvider>,
+    );
+
+    const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <AntdProvider>
+            <StatefulImageUploaderHarness queryClient={queryClient} roomId={8} mode="edit" />
+          </AntdProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+    const jpgFile = new File(["jpg-bytes"], "courtyard.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Choose room photos"), { target: { files: [jpgFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText("S3 presigned PUT failed")).toBeDefined();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
+    });
+    expect(saveImageSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(putSpy).toHaveBeenCalledTimes(2);
+      expect(saveImageSpy).toHaveBeenCalledTimes(1);
+      const savedImg = within(screen.getByTestId("room-photo-88")).getByAltText(
+        "Room 201 photo 1",
+      ) as HTMLImageElement;
+      expect(savedImg.getAttribute("src")).toContain(
+        encodeURIComponent("http://localhost:9000/hotel-images/rooms/8/photo.jpg"),
+      );
+    });
+
+    unsubscribe();
+  });
 });

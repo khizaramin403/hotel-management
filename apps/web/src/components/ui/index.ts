@@ -3,7 +3,13 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { Price, type PriceProps } from "./Price";
-export { RoomImage, type RoomImageProps } from "./RoomImage";
+export {
+  ROOM_IMAGE_CONTEXT_SIZE,
+  resolveRoomImageSize,
+  RoomImage,
+  type RoomImageContext,
+  type RoomImageProps,
+} from "./RoomImage";
 export { StatusTag, type StatusTagProps } from "./StatusTag";
 export {
   BOOKING_STATUS_TAG_MAP,
