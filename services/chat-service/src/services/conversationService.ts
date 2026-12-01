@@ -43,6 +43,19 @@ export interface ConversationService {
   ): Promise<{ items: Message[]; meta: CursorMeta }>;
   sendMessage(user: AuthUser, input: SendMessageInput): Promise<SendMessageResult>;
   markConversationRead(user: AuthUser, conversationId: number): Promise<Conversation>;
+  recordCallEndedMessage(
+    user: AuthUser,
+    conversationId: number,
+    durationSeconds: number,
+  ): Promise<Message>;
+}
+
+/** Formats elapsed seconds as zero-padded `mm:ss`. */
+export function formatCallDuration(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function isPool(db: DbExecutor): db is Pool {
@@ -173,6 +186,29 @@ export function createConversationService(db: DbExecutor): ConversationService {
         throw new NotFoundError("Conversation not found");
       }
       return updated;
+    },
+
+    async recordCallEndedMessage(
+      user: AuthUser,
+      conversationId: number,
+      durationSeconds: number,
+    ): Promise<Message> {
+      await assertAccess(user, conversationId);
+      const text = `Call ended ${formatCallDuration(durationSeconds)}`;
+
+      return withTransaction(db, async (tx) => {
+        const message = await messageModel.create(tx, {
+          conversationId,
+          senderId: user.id,
+          senderRole: user.role,
+          text,
+        });
+
+        const staffId =
+          user.role === "staff" || user.role === "admin" ? user.id : undefined;
+        await conversationModel.touchLastMessage(tx, conversationId, message.createdAt, staffId);
+        return message;
+      });
     },
   };
 }

@@ -20,6 +20,12 @@ function start(): void {
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    iceServersConfig: {
+      turnSecret: env.TURN_SECRET,
+      stunUrl: env.STUN_URL,
+      turnUrl: env.TURN_URL,
+      ttlSeconds: env.TURN_TTL_SECONDS,
+    },
   });
 
   const server = http.createServer(app);

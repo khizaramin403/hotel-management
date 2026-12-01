@@ -2,14 +2,19 @@ import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
 import type { MessagesQuery } from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { ConversationService } from "../services/conversationService";
+import { buildIceServers, type IceServersConfig } from "../services/iceServers";
 
 export interface ChatController {
   createConversation(req: Request, res: Response): Promise<void>;
   listConversations(req: Request, res: Response): Promise<void>;
   listMessages(req: Request, res: Response): Promise<void>;
+  getIceServers(req: Request, res: Response): Promise<void>;
 }
 
-export function createChatController(service: ConversationService): ChatController {
+export function createChatController(
+  service: ConversationService,
+  iceServersConfig: IceServersConfig = {},
+): ChatController {
   return {
     async createConversation(req: Request, res: Response): Promise<void> {
       if (!req.user) {
@@ -55,6 +60,15 @@ export function createChatController(service: ConversationService): ChatControll
 
       const result = await service.listMessages(req.user, conversationId, cursor, limit);
       ok(res, result.items, result.meta);
+    },
+
+    async getIceServers(req: Request, res: Response): Promise<void> {
+      if (!req.user) {
+        throw new UnauthenticatedError("Authentication required");
+      }
+
+      const iceServers = buildIceServers(req.user.id, iceServersConfig);
+      ok(res, { iceServers });
     },
   };
 }

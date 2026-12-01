@@ -30,6 +30,18 @@ services:
       retries: 5
       start_period: 5s
 
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+    command:
+      - -c
+      - /etc/coturn/turnserver.conf
+      - --static-auth-secret=${TURN_SECRET:-hotel_dev_turn_secret}
+    volumes:
+      - ./infra/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+
 volumes:
   postgres_data:
   redis_data:

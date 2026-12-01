@@ -33,9 +33,46 @@ const DEFAULT_TYPING_THROTTLE_MS = 2_000;
 const DEFAULT_TYPING_STOP_THROTTLE_MS = 500;
 const DEFAULT_MESSAGE_RATE_LIMIT_MAX = 30;
 const DEFAULT_MESSAGE_RATE_LIMIT_WINDOW_MS = 60_000;
+const MAX_SDP_BYTES = 16_384;
+const MAX_ICE_CANDIDATE_BYTES = 4_096;
+
+function isWithinSerializedSize(value: unknown, maxBytes: number): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  try {
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== "string") {
+      return false;
+    }
+    return Buffer.byteLength(serialized, "utf8") <= maxBytes;
+  } catch {
+    return false;
+  }
+}
 
 const conversationIdPayloadSchema = z.object({
   conversationId: idSchema,
+});
+
+const callSdpPayloadSchema = z.object({
+  conversationId: idSchema,
+  sdp: z
+    .unknown()
+    .refine(
+      (value) => isWithinSerializedSize(value, MAX_SDP_BYTES),
+      `SDP payload is required and must be <= ${MAX_SDP_BYTES} bytes`,
+    ),
+});
+
+const callIcePayloadSchema = z.object({
+  conversationId: idSchema,
+  candidate: z
+    .unknown()
+    .refine(
+      (value) => isWithinSerializedSize(value, MAX_ICE_CANDIDATE_BYTES),
+      `ICE candidate payload is required and must be <= ${MAX_ICE_CANDIDATE_BYTES} bytes`,
+    ),
 });
 
 export interface SocketErrorPayload {
@@ -63,12 +100,31 @@ export interface ClientToServerEvents {
     payload: unknown,
     ack?: (response: SimpleAckPayload) => void,
   ) => void;
+  "call:offer": (payload: unknown, ack?: (response: SimpleAckPayload) => void) => void;
+  "call:answer": (payload: unknown, ack?: (response: SimpleAckPayload) => void) => void;
+  "call:ice": (payload: unknown, ack?: (response: SimpleAckPayload) => void) => void;
+  "call:reject": (payload: unknown, ack?: (response: SimpleAckPayload) => void) => void;
+  "call:end": (payload: unknown, ack?: (response: SimpleAckPayload) => void) => void;
 }
 
 export interface ServerToClientEvents {
   "message:new": (message: Message) => void;
   typing: (payload: { conversationId: number; userId: number; isTyping: boolean }) => void;
   "conversation:updated": (conversation: Conversation) => void;
+  "call:incoming": (payload: { conversationId: number; fromUserId: number; sdp: unknown }) => void;
+  "call:answered": (payload: { conversationId: number; sdp: unknown }) => void;
+  "call:ice": (payload: { conversationId: number; candidate: unknown }) => void;
+  "call:rejected": (payload: { conversationId: number; reason?: string }) => void;
+  "call:ended": (payload: { conversationId: number }) => void;
+}
+
+interface ActiveCallState {
+  conversationId: number;
+  callerSocketId: string;
+  callerUserId: number;
+  calleeSocketId: string | null;
+  calleeUserId: number | null;
+  answeredAtMs: number | null;
 }
 
 export interface InterServerEvents {
@@ -214,6 +270,8 @@ export function createChatSocketServer(
   if (useRedisAdapter && pubClient && subClient) {
     io.adapter(createAdapter(pubClient, subClient));
   }
+
+  const activeCalls = new Map<number, ActiveCallState>();
 
   // Authenticate connections using the httpOnly `access_token` cookie.
   io.use((socket, next) => {
@@ -453,6 +511,199 @@ export function createChatSocketServer(
       }
     });
 
+    const parseAndAuthorizeCall = async <T extends { conversationId: number }>(
+      payload: unknown,
+      schema: z.ZodType<T>,
+      ack?: (response: SimpleAckPayload) => void,
+    ): Promise<T | null> => {
+      await initialJoinPromise;
+      const parsed = schema.safeParse(payload);
+      if (!parsed.success) {
+        if (typeof ack === "function") {
+          ack({
+            error: {
+              code: ERROR_CODE.VALIDATION_ERROR,
+              message: parsed.error.issues[0]?.message ?? "Invalid call payload",
+            },
+          });
+        }
+        return null;
+      }
+
+      try {
+        await service.verifyConversationAccess(user, parsed.data.conversationId);
+        await ensureConversationRoom(parsed.data.conversationId);
+        return parsed.data;
+      } catch (err: unknown) {
+        if (typeof ack === "function") {
+          ack(toSocketError(err));
+        }
+        return null;
+      }
+    };
+
+    const endCallIfAnswered = async (
+      active: ActiveCallState,
+      endedByUser: AuthUser,
+    ): Promise<void> => {
+      if (active.answeredAtMs === null) {
+        return;
+      }
+      const durationSeconds = Math.max(0, Math.floor((Date.now() - active.answeredAtMs) / 1000));
+      try {
+        await service.recordCallEndedMessage(endedByUser, active.conversationId, durationSeconds);
+      } catch (err: unknown) {
+        logger.error(
+          { err, conversationId: active.conversationId, userId: endedByUser.id },
+          "failed storing call ended system message",
+        );
+      }
+    };
+
+    socket.on("call:offer", async (payload, ack) => {
+      const data = await parseAndAuthorizeCall(payload, callSdpPayloadSchema, ack);
+      if (!data) {
+        return;
+      }
+
+      const { conversationId, sdp } = data;
+      if (activeCalls.has(conversationId)) {
+        socket.emit("call:rejected", { conversationId, reason: "busy" });
+        if (typeof ack === "function") {
+          ack({
+            error: {
+              code: ERROR_CODE.INVALID_STATE,
+              message: "Call already in progress",
+            },
+          });
+        }
+        return;
+      }
+
+      activeCalls.set(conversationId, {
+        conversationId,
+        callerSocketId: socket.id,
+        callerUserId: user.id,
+        calleeSocketId: null,
+        calleeUserId: null,
+        answeredAtMs: null,
+      });
+
+      socket.to(conversationRoom(conversationId)).emit("call:incoming", {
+        conversationId,
+        fromUserId: user.id,
+        sdp,
+      });
+      if (typeof ack === "function") {
+        ack({ ok: true });
+      }
+    });
+
+    socket.on("call:answer", async (payload, ack) => {
+      const data = await parseAndAuthorizeCall(payload, callSdpPayloadSchema, ack);
+      if (!data) {
+        return;
+      }
+
+      const { conversationId, sdp } = data;
+      const active = activeCalls.get(conversationId);
+      if (!active) {
+        if (typeof ack === "function") {
+          ack({
+            error: {
+              code: ERROR_CODE.NOT_FOUND,
+              message: "No active call for conversation",
+            },
+          });
+        }
+        return;
+      }
+      if (active.answeredAtMs !== null) {
+        if (typeof ack === "function") {
+          ack({
+            error: {
+              code: ERROR_CODE.INVALID_STATE,
+              message: "Call already answered",
+            },
+          });
+        }
+        return;
+      }
+
+      active.calleeSocketId = socket.id;
+      active.calleeUserId = user.id;
+      active.answeredAtMs = Date.now();
+
+      socket.to(conversationRoom(conversationId)).emit("call:answered", {
+        conversationId,
+        sdp,
+      });
+      if (typeof ack === "function") {
+        ack({ ok: true });
+      }
+    });
+
+    socket.on("call:ice", async (payload, ack) => {
+      const data = await parseAndAuthorizeCall(payload, callIcePayloadSchema, ack);
+      if (!data) {
+        return;
+      }
+
+      const { conversationId, candidate } = data;
+      if (!activeCalls.has(conversationId)) {
+        if (typeof ack === "function") {
+          ack({
+            error: {
+              code: ERROR_CODE.NOT_FOUND,
+              message: "No active call for conversation",
+            },
+          });
+        }
+        return;
+      }
+
+      socket.to(conversationRoom(conversationId)).emit("call:ice", {
+        conversationId,
+        candidate,
+      });
+      if (typeof ack === "function") {
+        ack({ ok: true });
+      }
+    });
+
+    socket.on("call:reject", async (payload, ack) => {
+      const data = await parseAndAuthorizeCall(payload, conversationIdPayloadSchema, ack);
+      if (!data) {
+        return;
+      }
+
+      const { conversationId } = data;
+      activeCalls.delete(conversationId);
+      socket.to(conversationRoom(conversationId)).emit("call:rejected", { conversationId });
+      if (typeof ack === "function") {
+        ack({ ok: true });
+      }
+    });
+
+    socket.on("call:end", async (payload, ack) => {
+      const data = await parseAndAuthorizeCall(payload, conversationIdPayloadSchema, ack);
+      if (!data) {
+        return;
+      }
+
+      const { conversationId } = data;
+      const active = activeCalls.get(conversationId);
+      if (active) {
+        activeCalls.delete(conversationId);
+        socket.to(conversationRoom(conversationId)).emit("call:ended", { conversationId });
+        await endCallIfAnswered(active, user);
+      }
+
+      if (typeof ack === "function") {
+        ack({ ok: true });
+      }
+    });
+
     socket.on("disconnect", () => {
       for (const conversationId of activeTypingConvs) {
         socket.to(conversationRoom(conversationId)).emit("typing", {
@@ -464,10 +715,19 @@ export function createChatSocketServer(
       activeTypingConvs.clear();
       lastTypingStartByConv.clear();
       lastTypingStopByConv.clear();
+
+      for (const [conversationId, active] of activeCalls.entries()) {
+        if (active.callerSocketId === socket.id || active.calleeSocketId === socket.id) {
+          activeCalls.delete(conversationId);
+          socket.to(conversationRoom(conversationId)).emit("call:ended", { conversationId });
+          void endCallIfAnswered(active, user);
+        }
+      }
     });
   });
 
   const close = async (): Promise<void> => {
+    activeCalls.clear();
     io.disconnectSockets(true);
     await new Promise<void>((resolve) => {
       io.close(() => resolve());

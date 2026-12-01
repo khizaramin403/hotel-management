@@ -2,12 +2,14 @@ import { authorize, createAuthenticate, validate } from "@hotel/service-kit";
 import { idParamSchema, messagesQuerySchema } from "@hotel/shared";
 import { Router } from "express";
 import { createChatController, type ChatController } from "../controllers/chatController";
-import { createConversationService } from "../services/conversationService";
 import type { DbExecutor } from "../models/types";
+import { createConversationService } from "../services/conversationService";
+import type { IceServersConfig } from "../services/iceServers";
 
 export interface ChatRouterOptions {
   accessSecret?: string;
   controller?: ChatController;
+  iceServersConfig?: IceServersConfig;
 }
 
 /** Builds the `/api/v1/chat` router. */
@@ -15,7 +17,8 @@ export function createChatRouter(db: DbExecutor, options: ChatRouterOptions = {}
   const router = Router();
   const authenticate = createAuthenticate({ secret: options.accessSecret });
   const chatController =
-    options.controller ?? createChatController(createConversationService(db));
+    options.controller ??
+    createChatController(createConversationService(db), options.iceServersConfig);
 
   // POST /chat/conversations — guest only; returns existing open one (200) or creates new (201)
   router.post(
@@ -41,6 +44,14 @@ export function createChatRouter(db: DbExecutor, options: ChatRouterOptions = {}
     validate(idParamSchema, "params"),
     validate(messagesQuerySchema, "query"),
     chatController.listMessages,
+  );
+
+  // GET /chat/ice-servers — STUN + time-limited HMAC TURN credentials for logged-in users
+  router.get(
+    "/ice-servers",
+    authenticate,
+    authorize("guest", "staff", "admin"),
+    chatController.getIceServers,
   );
 
   return router;

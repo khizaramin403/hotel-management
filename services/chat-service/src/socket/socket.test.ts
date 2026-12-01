@@ -13,7 +13,10 @@ import { ERROR_CODE, type Conversation, type Message, type Role } from "@hotel/s
 import type Redis from "ioredis";
 import type { Pool } from "pg";
 import { io as createClient, type Socket as ClientSocket } from "socket.io-client";
-import type { ConversationService } from "../services/conversationService";
+import {
+  formatCallDuration,
+  type ConversationService,
+} from "../services/conversationService";
 import { createChatSocketServer, type ChatSocketHandle } from "./index";
 
 const TEST_ACCESS_SECRET = "chat-socket-test-access-secret-123";
@@ -191,6 +194,22 @@ function createInMemoryConversationService(): {
       };
       conversations.set(conv.id, updated);
       return updated;
+    },
+
+    async recordCallEndedMessage(user, conversationId, durationSeconds) {
+      const conv = assertAccess(user, conversationId);
+      const msg: Message = {
+        id: nextMessageId++,
+        conversationId,
+        senderId: user.id,
+        senderRole: user.role,
+        text: `Call ended ${formatCallDuration(durationSeconds)}`,
+        createdAt: new Date().toISOString(),
+      };
+      messages.push(msg);
+      conv.lastMessage = { text: msg.text, createdAt: msg.createdAt };
+      conversations.set(conv.id, conv);
+      return msg;
     },
   };
 
@@ -516,5 +535,161 @@ describe("chat-service Socket.IO server", () => {
     } finally {
       await handle.close();
     }
+  });
+
+  it("relays call:offer, call:answer, call:ice, and call:end and stores 'Call ended mm:ss' when answered", async () => {
+    const guestToken = signTestAccessJwt({ id: 1001, role: "guest", name: "Alice Guest" });
+    const staffToken = signTestAccessJwt({ id: 2001, role: "staff", name: "Reception Staff" });
+
+    const guestSocket = await connectSocket(baseUrl, `access_token=${guestToken}`);
+    const staffSocket = await connectSocket(baseUrl, `access_token=${staffToken}`);
+    openClients.push(guestSocket, staffSocket);
+
+    await staffSocket.emitWithAck("conversation:join", { conversationId: 101 });
+
+    // 1. call:offer -> call:incoming to staff
+    const incomingPromise = waitForEvent<{
+      conversationId: number;
+      fromUserId: number;
+      sdp: unknown;
+    }>(staffSocket, "call:incoming");
+    const offerAck = await guestSocket.emitWithAck("call:offer", {
+      conversationId: 101,
+      sdp: { type: "offer", sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n" },
+    });
+    expect(offerAck).toEqual({ ok: true });
+    expect(await incomingPromise).toEqual({
+      conversationId: 101,
+      fromUserId: 1001,
+      sdp: { type: "offer", sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n" },
+    });
+
+    // 2. call:answer -> call:answered to guest
+    const answeredPromise = waitForEvent<{ conversationId: number; sdp: unknown }>(
+      guestSocket,
+      "call:answered",
+    );
+    const answerAck = await staffSocket.emitWithAck("call:answer", {
+      conversationId: 101,
+      sdp: { type: "answer", sdp: "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n" },
+    });
+    expect(answerAck).toEqual({ ok: true });
+    expect(await answeredPromise).toEqual({
+      conversationId: 101,
+      sdp: { type: "answer", sdp: "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n" },
+    });
+
+    // 3. call:ice -> call:ice to peer
+    const icePromise = waitForEvent<{ conversationId: number; candidate: unknown }>(
+      staffSocket,
+      "call:ice",
+    );
+    const iceAck = await guestSocket.emitWithAck("call:ice", {
+      conversationId: 101,
+      candidate: { candidate: "candidate:1 1 UDP 2130706431 127.0.0.1 50000 typ host" },
+    });
+    expect(iceAck).toEqual({ ok: true });
+    expect(await icePromise).toEqual({
+      conversationId: 101,
+      candidate: { candidate: "candidate:1 1 UDP 2130706431 127.0.0.1 50000 typ host" },
+    });
+
+    // 4. call:end -> call:ended to peer and stores 'Call ended mm:ss'
+    const endedPromise = waitForEvent<{ conversationId: number }>(guestSocket, "call:ended");
+    const endAck = await staffSocket.emitWithAck("call:end", { conversationId: 101 });
+    expect(endAck).toEqual({ ok: true });
+    expect(await endedPromise).toEqual({ conversationId: 101 });
+
+    expect(store.messages).toHaveLength(1);
+    expect(store.messages[0]?.text).toMatch(/^Call ended \d{2}:\d{2}$/);
+  });
+
+  it("replies call:rejected with reason 'busy' when a call is already active and relays call:reject", async () => {
+    const guestToken = signTestAccessJwt({ id: 1001, role: "guest", name: "Alice Guest" });
+    const staffToken = signTestAccessJwt({ id: 2001, role: "staff", name: "Reception Staff" });
+
+    const guestSocket = await connectSocket(baseUrl, `access_token=${guestToken}`);
+    const staffSocket = await connectSocket(baseUrl, `access_token=${staffToken}`);
+    openClients.push(guestSocket, staffSocket);
+
+    await staffSocket.emitWithAck("conversation:join", { conversationId: 101 });
+
+    // Start first call
+    const incomingPromise = waitForEvent(staffSocket, "call:incoming");
+    await guestSocket.emitWithAck("call:offer", {
+      conversationId: 101,
+      sdp: { type: "offer", sdp: "sdp-1" },
+    });
+    await incomingPromise;
+
+    // Second call:offer on the same conversation -> caller gets call:rejected reason 'busy'
+    const busyPromise = waitForEvent<{ conversationId: number; reason?: string }>(
+      staffSocket,
+      "call:rejected",
+    );
+    const secondOfferAck = (await staffSocket.emitWithAck("call:offer", {
+      conversationId: 101,
+      sdp: { type: "offer", sdp: "sdp-2" },
+    })) as { error: { code: string } };
+    expect(secondOfferAck.error.code).toBe(ERROR_CODE.INVALID_STATE);
+    expect(await busyPromise).toEqual({ conversationId: 101, reason: "busy" });
+
+    // Staff rejects the original call -> guest gets call:rejected and no system message is stored
+    const rejectedPromise = waitForEvent<{ conversationId: number }>(guestSocket, "call:rejected");
+    await staffSocket.emitWithAck("call:reject", { conversationId: 101 });
+    expect(await rejectedPromise).toEqual({ conversationId: 101 });
+    expect(store.messages).toHaveLength(0);
+  });
+
+  it("cleans up active call on disconnect (emits call:ended and persists Call ended mm:ss if answered)", async () => {
+    const guestToken = signTestAccessJwt({ id: 1001, role: "guest", name: "Alice Guest" });
+    const staffToken = signTestAccessJwt({ id: 2001, role: "staff", name: "Reception Staff" });
+
+    const guestSocket = await connectSocket(baseUrl, `access_token=${guestToken}`);
+    const staffSocket = await connectSocket(baseUrl, `access_token=${staffToken}`);
+    openClients.push(guestSocket, staffSocket);
+
+    await staffSocket.emitWithAck("conversation:join", { conversationId: 101 });
+
+    const incomingPromise = waitForEvent(staffSocket, "call:incoming");
+    await guestSocket.emitWithAck("call:offer", {
+      conversationId: 101,
+      sdp: { type: "offer", sdp: "offer-sdp" },
+    });
+    await incomingPromise;
+
+    const answeredPromise = waitForEvent(guestSocket, "call:answered");
+    await staffSocket.emitWithAck("call:answer", {
+      conversationId: 101,
+      sdp: { type: "answer", sdp: "answer-sdp" },
+    });
+    await answeredPromise;
+
+    // Guest abruptly disconnects -> staff receives call:ended and system message is stored
+    const endedPromise = waitForEvent<{ conversationId: number }>(staffSocket, "call:ended");
+    guestSocket.close();
+    expect(await endedPromise).toEqual({ conversationId: 101 });
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(store.messages).toHaveLength(1);
+    expect(store.messages[0]?.text).toMatch(/^Call ended \d{2}:\d{2}$/);
+  });
+
+  it("rejects oversized SDP and ICE payloads", async () => {
+    const guestToken = signTestAccessJwt({ id: 1001, role: "guest", name: "Alice Guest" });
+    const guestSocket = await connectSocket(baseUrl, `access_token=${guestToken}`);
+    openClients.push(guestSocket);
+
+    const oversizedSdpRes = (await guestSocket.emitWithAck("call:offer", {
+      conversationId: 101,
+      sdp: { type: "offer", sdp: "x".repeat(20_000) },
+    })) as { error: { code: string } };
+    expect(oversizedSdpRes.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
+
+    const oversizedIceRes = (await guestSocket.emitWithAck("call:ice", {
+      conversationId: 101,
+      candidate: { candidate: "y".repeat(5_000) },
+    })) as { error: { code: string } };
+    expect(oversizedIceRes.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
   });
 });

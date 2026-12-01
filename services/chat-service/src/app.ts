@@ -17,6 +17,7 @@ import { createChatController } from "./controllers/chatController";
 import type { DbExecutor } from "./models/types";
 import { createChatRouter } from "./routes/index";
 import { createConversationService } from "./services/conversationService";
+import type { IceServersConfig } from "./services/iceServers";
 
 export interface ChatAppOptions {
   db?: DbExecutor;
@@ -24,6 +25,7 @@ export interface ChatAppOptions {
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
   jwtAccessSecret?: string;
+  iceServersConfig?: IceServersConfig;
 }
 
 function normalizeOrigin(origin: string): string {
@@ -85,13 +87,14 @@ export function createApp(options: ChatAppOptions = {}): express.Express {
 
   if (options.db) {
     const conversationService = createConversationService(options.db);
-    const chatController = createChatController(conversationService);
+    const chatController = createChatController(conversationService, options.iceServersConfig);
 
     app.use(
       "/api/v1/chat",
       createChatRouter(options.db, {
         accessSecret: options.jwtAccessSecret,
         controller: chatController,
+        iceServersConfig: options.iceServersConfig,
       }),
     );
   }
