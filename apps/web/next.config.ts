@@ -54,6 +54,7 @@ function buildRemotePatterns(): RemotePattern[] {
 }
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEXT_OUTPUT_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   allowedDevOrigins: [
     "localhost",
     "127.0.0.1",
