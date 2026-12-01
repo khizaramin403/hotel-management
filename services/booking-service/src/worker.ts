@@ -62,13 +62,24 @@ function startWorker(): void {
     logger.info({ signal }, "booking-worker shutting down");
     clearInterval(sweepTimer);
 
-    await Promise.allSettled([worker.close(), closeAllQueues()]);
+    const forceTimer = setTimeout(() => {
+      logger.error("booking-worker shutdown timed out; forcing exit");
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    await worker.close().catch((err: unknown) => {
+      logger.error({ err }, "error closing booking worker");
+    });
+
     await Promise.allSettled([
+      closeAllQueues(),
       connection.quit().catch(() => {
         connection.disconnect();
       }),
       pool.end(),
     ]);
+    clearTimeout(forceTimer);
     process.exit(0);
   };
 

@@ -27,8 +27,11 @@ export function buildIceServers(
   const stunUrl = config.stunUrl?.trim() || process.env.STUN_URL?.trim() || DEFAULT_STUN_URL;
   const turnUrl = config.turnUrl?.trim() || process.env.TURN_URL?.trim() || DEFAULT_TURN_URL;
   const ttlSeconds = config.ttlSeconds ?? DEFAULT_TTL_SECONDS;
-  const turnSecret =
-    config.turnSecret?.trim() || process.env.TURN_SECRET?.trim() || DEFAULT_DEV_TURN_SECRET;
+  const configuredSecret = config.turnSecret?.trim() || process.env.TURN_SECRET?.trim();
+  if (!configuredSecret && process.env.NODE_ENV === "production") {
+    throw new Error("TURN_SECRET must be configured in production");
+  }
+  const turnSecret = configuredSecret || DEFAULT_DEV_TURN_SECRET;
   const nowSeconds = config.nowSeconds ?? Math.floor(Date.now() / 1000);
 
   const expiresAt = nowSeconds + ttlSeconds;

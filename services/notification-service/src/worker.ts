@@ -71,8 +71,18 @@ function startWorker(): void {
     shuttingDown = true;
     logger.info({ signal }, "notification-worker shutting down");
 
+    const forceTimer = setTimeout(() => {
+      logger.error("notification-worker shutdown timed out; forcing exit");
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    // Wait for in-flight jobs to finish before closing DB pool, mailer, and Redis connections.
+    await notificationWorker.close().catch((err: unknown) => {
+      logger.error({ err }, "error closing notification worker");
+    });
+
     await Promise.allSettled([
-      notificationWorker.close(),
       closeAllQueues(),
       ...(pool ? [pool.end()] : []),
     ]);
@@ -80,6 +90,7 @@ function startWorker(): void {
     await connection.quit().catch(() => {
       connection.disconnect();
     });
+    clearTimeout(forceTimer);
     process.exit(0);
   };
 

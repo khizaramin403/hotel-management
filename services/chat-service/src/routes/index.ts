@@ -1,5 +1,10 @@
 import { authorize, createAuthenticate, validate } from "@hotel/service-kit";
-import { idParamSchema, messagesQuerySchema } from "@hotel/shared";
+import {
+  conversationsQuerySchema,
+  createConversationSchema,
+  idParamSchema,
+  messagesQuerySchema,
+} from "@hotel/shared";
 import { Router } from "express";
 import { createChatController, type ChatController } from "../controllers/chatController";
 import type { DbExecutor } from "../models/types";
@@ -25,6 +30,7 @@ export function createChatRouter(db: DbExecutor, options: ChatRouterOptions = {}
     "/conversations",
     authenticate,
     authorize("guest"),
+    validate(createConversationSchema, "body"),
     chatController.createConversation,
   );
 
@@ -33,6 +39,7 @@ export function createChatRouter(db: DbExecutor, options: ChatRouterOptions = {}
     "/conversations",
     authenticate,
     authorize("guest", "staff", "admin"),
+    validate(conversationsQuerySchema, "query"),
     chatController.listConversations,
   );
 

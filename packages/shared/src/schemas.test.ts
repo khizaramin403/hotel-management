@@ -5,6 +5,7 @@ import {
   bookingExpireJobSchema,
   bookingsQuerySchema,
   chatMessageJobSchema,
+  conversationsQuerySchema,
   createBookingSchema,
   createRoomSchema,
   errorResponseSchema,
@@ -288,6 +289,11 @@ describe("additional contract schemas", () => {
 
     const bookings = bookingsQuerySchema.parse({ status: "pending,confirmed" });
     expect(bookings.status).toEqual(["pending", "confirmed"]);
+
+    const chatConvs = conversationsQuerySchema.parse({});
+    expect(chatConvs).toEqual({ page: 1, limit: 20 });
+    expect(conversationsQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
+    expect(conversationsQuerySchema.safeParse({ page: 0 }).success).toBe(false);
   });
 
   it("validates envelope, webhook, message, and push subscription schemas", () => {

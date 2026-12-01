@@ -81,6 +81,12 @@ export interface RoomServiceRoomRepo {
 export interface RoomServiceImageRepo {
   countByRoomId(db: DbExecutor, roomId: number): Promise<number>;
   create(db: DbExecutor, input: CreateImageInput): Promise<Image>;
+  setCover(
+    db: DbExecutor,
+    roomId: number,
+    imageId: number,
+    imageBaseUrl?: string,
+  ): Promise<Image | null>;
   delete(db: DbExecutor, roomId: number, imageId: number): Promise<DeletedImageResult | null>;
 }
 
@@ -145,6 +151,7 @@ export interface RoomService {
   deleteRoom(id: number): Promise<void>;
   createImageUploadUrl(roomId: number, input: UploadUrlInput): Promise<RoomImageUploadUrlResult>;
   saveRoomImage(roomId: number, input: SaveImageInput): Promise<Image>;
+  setRoomImageCover(roomId: number, imageId: number): Promise<Image>;
   deleteRoomImage(roomId: number, imageId: number): Promise<void>;
   invalidateRooms(): Promise<number>;
 }
@@ -580,6 +587,16 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
 
       await cache.invalidateRooms();
       return createdImage;
+    },
+
+    async setRoomImageCover(roomId: number, imageId: number): Promise<Image> {
+      const updated = await images.setCover(db, roomId, imageId, imageBaseUrl);
+      if (!updated) {
+        throw new NotFoundError("Image not found");
+      }
+
+      await cache.invalidateRooms();
+      return updated;
     },
 
     async deleteRoomImage(roomId: number, imageId: number): Promise<void> {

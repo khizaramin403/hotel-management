@@ -12,6 +12,7 @@ import {
   chatMessageJobSchema,
   conversationLastMessageSchema,
   conversationSchema,
+  conversationsQuerySchema,
   conversationStatusSchema,
   createBookingSchema,
   createConversationSchema,
@@ -123,6 +124,7 @@ export type PaymentWebhookInput = z.infer<typeof paymentWebhookSchema>;
 export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
 
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;
+export type ConversationsQuery = z.infer<typeof conversationsQuerySchema>;
 export type MessagesQuery = z.infer<typeof messagesQuerySchema>;
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 

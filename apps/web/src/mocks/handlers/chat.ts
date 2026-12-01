@@ -1,12 +1,11 @@
 import {
+  conversationsQuerySchema,
   createConversationSchema,
   ERROR_CODE,
   idParamSchema,
-  MAX_PAGE_LIMIT,
   messagesQuerySchema,
 } from "@hotel/shared";
 import type MockAdapter from "axios-mock-adapter";
-import { z } from "zod";
 import {
   cloneConversation,
   cloneMessage,
@@ -23,11 +22,6 @@ import {
   successEnvelope,
   zodIssuesToDetails,
 } from "../db";
-
-const conversationsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(20),
-});
 
 const MESSAGES_ROUTE_REGEX = /\/chat\/conversations\/([^/?]+)\/messages$/;
 

@@ -25,6 +25,7 @@ export interface RoomController {
   deleteRoom(req: Request, res: Response): Promise<void>;
   createImageUploadUrl(req: Request, res: Response): Promise<void>;
   saveRoomImage(req: Request, res: Response): Promise<void>;
+  setRoomImageCover(req: Request, res: Response): Promise<void>;
   deleteRoomImage(req: Request, res: Response): Promise<void>;
   getInternalRoom(req: Request, res: Response): Promise<void>;
   getActiveCount(req: Request, res: Response): Promise<void>;
@@ -101,6 +102,12 @@ export function createRoomController(
       const input = req.body as SaveImageInput;
       const image = await roomService.saveRoomImage(id, input);
       created(res, image);
+    },
+
+    async setRoomImageCover(req: Request, res: Response): Promise<void> {
+      const { id, imageId } = req.params as unknown as RoomImageParams;
+      const image = await roomService.setRoomImageCover(id, imageId);
+      ok(res, image);
     },
 
     async deleteRoomImage(req: Request, res: Response): Promise<void> {

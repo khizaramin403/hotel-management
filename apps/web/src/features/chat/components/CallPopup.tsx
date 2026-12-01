@@ -134,9 +134,12 @@ export function CallPopup() {
 
   const handleDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
-      // Accessibility rule: Esc must never terminate an active or ringing call.
       event.preventDefault();
       event.stopPropagation();
+      // Accessibility rule: Esc must never terminate an active or ringing call, only dismiss an ended notice.
+      if (status === "ended") {
+        dispatch(resetCall());
+      }
     }
   };
 
@@ -158,6 +161,7 @@ export function CallPopup() {
               size="small"
               icon={<CloseOutlined aria-hidden="true" />}
               aria-label="Dismiss call notice"
+              className="!min-h-[44px] !min-w-[44px] md:!min-h-0 md:!min-w-0"
               onClick={() => dispatch(resetCall())}
             />
           </Tooltip>
@@ -202,6 +206,7 @@ export function CallPopup() {
             <Button
               type="default"
               danger
+              className="min-h-[44px] flex-1 sm:flex-none md:min-h-0"
               onClick={() => {
                 void declineIncomingCallFlow({
                   conversationId,
@@ -216,6 +221,7 @@ export function CallPopup() {
             <Button
               type="primary"
               icon={<PhoneOutlined aria-hidden="true" />}
+              className="min-h-[44px] flex-1 sm:flex-none md:min-h-0"
               onClick={() => {
                 void acceptIncomingCallFlow({
                   conversationId,

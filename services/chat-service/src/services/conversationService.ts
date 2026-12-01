@@ -58,6 +58,15 @@ export function formatCallDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function isUniqueViolationError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
+}
+
 function isPool(db: DbExecutor): db is Pool {
   return "connect" in db && typeof db.connect === "function";
 }
@@ -105,8 +114,18 @@ export function createConversationService(db: DbExecutor): ConversationService {
       if (existing) {
         return { conversation: existing, isNew: false };
       }
-      const conversation = await conversationModel.create(db, user.id, user.name);
-      return { conversation, isNew: true };
+      try {
+        const conversation = await conversationModel.create(db, user.id, user.name);
+        return { conversation, isNew: true };
+      } catch (err: unknown) {
+        if (isUniqueViolationError(err)) {
+          const raced = await conversationModel.findOpenByGuest(db, user.id);
+          if (raced) {
+            return { conversation: raced, isNew: false };
+          }
+        }
+        throw err;
+      }
     },
 
     async findOpenConversationForGuest(guestId: number) {

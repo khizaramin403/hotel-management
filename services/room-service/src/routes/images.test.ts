@@ -18,6 +18,7 @@ import {
   MAX_IMAGE_SIZE_BYTES,
   MAX_IMAGES_PER_ROOM,
 } from "../services/s3Storage";
+import { getEnv } from "../config/env";
 
 const TEST_ACCESS_SECRET = "room-images-test-access-secret-123";
 
@@ -158,6 +159,20 @@ function createInMemoryRoomAndImageRepos(options: { initialImages?: Image[] } = 
       images.push(created);
       return created;
     },
+    async setCover(_db, roomId, imageId) {
+      if (roomId !== roomRecord.id) {
+        return null;
+      }
+      const target = images.find((img) => img.id === imageId);
+      if (!target) {
+        return null;
+      }
+      images = images.map((img) => ({
+        ...img,
+        isCover: img.id === imageId,
+      }));
+      return images.find((img) => img.id === imageId) ?? null;
+    },
     async delete(_db, roomId, imageId) {
       if (roomId !== roomRecord.id) {
         return null;
@@ -255,6 +270,13 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
       .set("Cookie", guestCookie)
       .set("Origin", "http://localhost:3000");
     expect(guestDeleteRes.status).toBe(403);
+
+    const guestCoverRes = await request(app)
+      .patch("/api/v1/rooms/1/images/1")
+      .set("Cookie", guestCookie)
+      .set("Origin", "http://localhost:3000")
+      .send({ isCover: true });
+    expect(guestCoverRes.status).toBe(403);
   });
 
   it("returns a 5-minute presigned PUT URL for rooms/<roomId>/<uuid>.<ext> and validates fileType", async () => {
@@ -450,6 +472,79 @@ describe("Room image presigned upload, save, and delete endpoints", () => {
     ]);
     expect(s3.objects.size).toBe(0);
     expect(invalidateRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("promotes cover image on PATCH /rooms/:id/images/:imageId and invalidates cache", async () => {
+    const initial: Image[] = [
+      {
+        id: 10,
+        key: "rooms/1/cover-photo.jpg",
+        isCover: true,
+        sortOrder: 0,
+        urls: {
+          sm: "http://localhost:9000/hotel-images/rooms/1/cover-photo.jpg",
+          md: "http://localhost:9000/hotel-images/rooms/1/cover-photo.jpg",
+          lg: "http://localhost:9000/hotel-images/rooms/1/cover-photo.jpg",
+        },
+      },
+      {
+        id: 11,
+        key: "rooms/1/second-photo.png",
+        isCover: false,
+        sortOrder: 1,
+        urls: {
+          sm: "http://localhost:9000/hotel-images/rooms/1/second-photo.png",
+          md: "http://localhost:9000/hotel-images/rooms/1/second-photo.png",
+          lg: "http://localhost:9000/hotel-images/rooms/1/second-photo.png",
+        },
+      },
+    ];
+
+    const { app, repos, invalidateRooms } = setupTestEnv(initial);
+    const adminCookie = `access_token=${signTestAccessJwt("admin")}`;
+
+    const badBody = await request(app)
+      .patch("/api/v1/rooms/1/images/11")
+      .set("Cookie", adminCookie)
+      .set("Origin", "http://localhost:3000")
+      .send({ isCover: false });
+    expect(badBody.status).toBe(422);
+    expect(badBody.body.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
+
+    const notFound = await request(app)
+      .patch("/api/v1/rooms/1/images/999")
+      .set("Cookie", adminCookie)
+      .set("Origin", "http://localhost:3000")
+      .send({ isCover: true });
+    expect(notFound.status).toBe(404);
+
+    const res = await request(app)
+      .patch("/api/v1/rooms/1/images/11")
+      .set("Cookie", adminCookie)
+      .set("Origin", "http://localhost:3000")
+      .send({ isCover: true });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data).toMatchObject({ id: 11, isCover: true });
+    expect(repos.getImages().map((img) => ({ id: img.id, isCover: img.isCover }))).toEqual([
+      { id: 10, isCover: false },
+      { id: 11, isCover: true },
+    ]);
+    expect(invalidateRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects default minioadmin S3 credentials in production", () => {
+    expect(() =>
+      getEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+        REDIS_URL: "redis://localhost:6379",
+        JWT_ACCESS_SECRET: "prod-jwt-secret",
+        INTERNAL_KEY: "prod-internal-key",
+        S3_ACCESS_KEY: "minioadmin",
+        S3_SECRET_KEY: "minioadmin",
+      }),
+    ).toThrow(/S3_ACCESS_KEY|S3_SECRET_KEY/);
   });
 
   it("builds key and variant helpers accurately", () => {

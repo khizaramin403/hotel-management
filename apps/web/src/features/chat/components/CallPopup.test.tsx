@@ -361,6 +361,11 @@ describe("CallPopup and call state machine", () => {
     });
     expect(store.getState().call.status).toBe("ended");
 
+    // Escape dismisses ended notice (while active/ringing calls ignore Escape)
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+    expect(store.getState().call.status).toBe("idle");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     // 2. Incoming call -> Decline flow
     act(() => {
       socket.simulateServerEvent("call:incoming", {

@@ -195,6 +195,22 @@ describe("chat-service REST endpoints", () => {
       expect(res.body.error.code).toBe(ERROR_CODE.UNAUTHENTICATED);
     });
 
+    it("returns 422 VALIDATION_ERROR for invalid page or limit query params", async () => {
+      const guestToken = signTestAccessJwt({ role: "guest", id: 50009 });
+
+      const overLimit = await request(app)
+        .get("/api/v1/chat/conversations?limit=51")
+        .set("Cookie", `access_token=${guestToken}`);
+      expect(overLimit.status).toBe(422);
+      expect(overLimit.body.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
+
+      const zeroPage = await request(app)
+        .get("/api/v1/chat/conversations?page=0")
+        .set("Cookie", `access_token=${guestToken}`);
+      expect(zeroPage.status).toBe(422);
+      expect(zeroPage.body.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
+    });
+
     it("returns guest's own conversations only", async () => {
       const guestId = nextGuestId();
       const otherGuestId = nextGuestId();

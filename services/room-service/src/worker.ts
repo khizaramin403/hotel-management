@@ -59,8 +59,18 @@ function startWorker(): void {
     shuttingDown = true;
     logger.info({ signal }, "room-worker shutting down");
 
+    const forceTimer = setTimeout(() => {
+      logger.error("room-worker shutdown timed out; forcing exit");
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    // Wait for active sharp resize jobs before closing DB pool and Redis clients.
+    await worker.close().catch((err: unknown) => {
+      logger.error({ err }, "error closing room worker");
+    });
+
     await Promise.allSettled([
-      worker.close(),
       closeAllQueues(),
       pool.end(),
       cacheRedis.quit().catch(() => cacheRedis.disconnect()),
@@ -70,6 +80,7 @@ function startWorker(): void {
       queueConnection.disconnect();
     });
 
+    clearTimeout(forceTimer);
     process.exit(0);
   };
 

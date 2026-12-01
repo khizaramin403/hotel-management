@@ -3,21 +3,31 @@ import path from "node:path";
 import { parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
-export const chatEnvSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  CHAT_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3004),
-  PORT: z.coerce.number().int().min(1).max(65535).optional(),
-  DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1).default("redis://localhost:6379"),
-  JWT_ACCESS_SECRET: z.string().min(1),
-  TURN_SECRET: z.string().min(1).default("hotel_dev_turn_secret"),
-  STUN_URL: z.string().min(1).default("stun:localhost:3478"),
-  TURN_URL: z.string().min(1).default("turn:localhost:3478"),
-  TURN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
-  ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
-  TRUST_PROXY: z.string().optional(),
-  LOG_LEVEL: z.string().min(1).default("info"),
-});
+export const chatEnvSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    CHAT_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3004),
+    PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().min(1).default("redis://localhost:6379"),
+    JWT_ACCESS_SECRET: z.string().min(1),
+    TURN_SECRET: z.string().min(1).default("hotel_dev_turn_secret"),
+    STUN_URL: z.string().min(1).default("stun:localhost:3478"),
+    TURN_URL: z.string().min(1).default("turn:localhost:3478"),
+    TURN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+    ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
+    TRUST_PROXY: z.string().optional(),
+    LOG_LEVEL: z.string().min(1).default("info"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === "production" && data.TURN_SECRET === "hotel_dev_turn_secret") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TURN_SECRET"],
+        message: "TURN_SECRET must be set to a non-default secret in production",
+      });
+    }
+  });
 
 export type TrustProxySetting = number | string | boolean;
 

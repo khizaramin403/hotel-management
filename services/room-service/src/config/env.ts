@@ -3,25 +3,44 @@ import path from "node:path";
 import { parseEnv } from "@hotel/service-kit";
 import { z } from "zod";
 
-export const roomEnvSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  ROOM_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
-  PORT: z.coerce.number().int().min(1).max(65535).optional(),
-  DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1),
-  JWT_ACCESS_SECRET: z.string().min(1),
-  INTERNAL_KEY: z.string().min(1),
-  BOOKING_SERVICE_URL: z.string().min(1).default("http://127.0.0.1:3003"),
-  S3_ENDPOINT: z.string().min(1).default("http://localhost:9000"),
-  S3_BUCKET: z.string().min(1).default("hotel-images"),
-  S3_REGION: z.string().min(1).default("us-east-1"),
-  S3_ACCESS_KEY: z.string().min(1).default("minioadmin"),
-  S3_SECRET_KEY: z.string().min(1).default("minioadmin"),
-  IMAGE_BASE_URL: z.string().min(1).default("/images"),
-  ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
-  TRUST_PROXY: z.string().optional(),
-  LOG_LEVEL: z.string().min(1).default("info"),
-});
+export const roomEnvSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    ROOM_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
+    PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().min(1),
+    JWT_ACCESS_SECRET: z.string().min(1),
+    INTERNAL_KEY: z.string().min(1),
+    BOOKING_SERVICE_URL: z.string().min(1).default("http://127.0.0.1:3003"),
+    S3_ENDPOINT: z.string().min(1).default("http://localhost:9000"),
+    S3_BUCKET: z.string().min(1).default("hotel-images"),
+    S3_REGION: z.string().min(1).default("us-east-1"),
+    S3_ACCESS_KEY: z.string().min(1).default("minioadmin"),
+    S3_SECRET_KEY: z.string().min(1).default("minioadmin"),
+    IMAGE_BASE_URL: z.string().min(1).default("/images"),
+    ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
+    TRUST_PROXY: z.string().optional(),
+    LOG_LEVEL: z.string().min(1).default("info"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === "production") {
+      if (data.S3_ACCESS_KEY === "minioadmin") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["S3_ACCESS_KEY"],
+          message: "S3_ACCESS_KEY must not use default dev credentials in production",
+        });
+      }
+      if (data.S3_SECRET_KEY === "minioadmin") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["S3_SECRET_KEY"],
+          message: "S3_SECRET_KEY must not use default dev credentials in production",
+        });
+      }
+    }
+  });
 
 export type TrustProxySetting = number | string | boolean;
 

@@ -451,6 +451,7 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                           size="small"
                           loading={isSettingThisCover}
                           disabled={isMutatingSavedImage}
+                          className="!min-h-[44px] md:!min-h-0"
                           onClick={() => void handleSetCover(image)}
                         >
                           Set as cover
@@ -478,6 +479,7 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                           aria-label={`Delete photo ${index + 1}`}
                           loading={isDeletingThisImage}
                           disabled={isMutatingSavedImage}
+                          className="!min-h-[44px] !min-w-[44px] md:!min-h-0 md:!min-w-0"
                         />
                       </Tooltip>
                     </span>
@@ -496,6 +498,7 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                     <Button
                       type="text"
                       size="small"
+                      className="!min-h-[44px] md:!min-h-0"
                       onClick={() => handleRetryImageAction(image, rowError)}
                     >
                       Retry
@@ -548,6 +551,7 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                       size="small"
                       icon={<CloseOutlined aria-hidden="true" />}
                       aria-label={`Dismiss failed upload ${item.file.name}`}
+                      className="!min-h-[44px] !min-w-[44px] md:!min-h-0 md:!min-w-0"
                       onClick={() => handleDismissPending(item.localId)}
                     />
                   </Tooltip>
@@ -563,7 +567,12 @@ export function ImageUploader({ mode, roomId, roomNumber, images }: ImageUploade
                     <ExclamationCircleOutlined className="shrink-0 text-[14px]" aria-hidden="true" />
                     <span>{item.errorMessage}</span>
                   </span>
-                  <Button type="text" size="small" onClick={() => void uploadItem(item)}>
+                  <Button
+                    type="text"
+                    size="small"
+                    className="!min-h-[44px] md:!min-h-0"
+                    onClick={() => void uploadItem(item)}
+                  >
                     Retry
                   </Button>
                 </div>

@@ -1,5 +1,5 @@
 import { created, ok, UnauthenticatedError } from "@hotel/service-kit";
-import type { MessagesQuery } from "@hotel/shared";
+import type { ConversationsQuery, IdParam, MessagesQuery } from "@hotel/shared";
 import type { Request, Response } from "express";
 import type { ConversationService } from "../services/conversationService";
 import { buildIceServers, type IceServersConfig } from "../services/iceServers";
@@ -35,11 +35,9 @@ export function createChatController(
         throw new UnauthenticatedError("Authentication required");
       }
 
-      const page = Math.max(1, parseInt(String(req.query["page"] ?? "1"), 10) || 1);
-      const limit = Math.min(
-        50,
-        Math.max(1, parseInt(String(req.query["limit"] ?? "20"), 10) || 20),
-      );
+      const query = req.query as unknown as ConversationsQuery;
+      const page = query.page ?? 1;
+      const limit = query.limit ?? 20;
 
       const result = await service.listConversations(req.user, page, limit);
       ok(res, result.items, result.meta);
@@ -50,9 +48,7 @@ export function createChatController(
         throw new UnauthenticatedError("Authentication required");
       }
 
-      const rawId = req.params["id"];
-      const rawIdStr = Array.isArray(rawId) ? (rawId[0] ?? "") : (rawId ?? "");
-      const conversationId = parseInt(rawIdStr, 10);
+      const { id: conversationId } = req.params as unknown as IdParam;
 
       const query = req.query as unknown as MessagesQuery;
       const cursor = query.cursor;

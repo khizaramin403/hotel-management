@@ -6,6 +6,11 @@ export const createConversationSchema = z.preprocess(
   z.object({}),
 );
 
+export const conversationsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(20),
+});
+
 export const messagesQuerySchema = z.object({
   cursor: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(30),

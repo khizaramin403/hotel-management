@@ -480,6 +480,7 @@ export function ChatThread({
         <Button
           type="default"
           icon={<PhoneOutlined aria-hidden="true" />}
+          className="min-h-[44px] md:min-h-0"
           disabled={
             !isSocketConnected ||
             callStatus === "ringing" ||

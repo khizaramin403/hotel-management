@@ -5,6 +5,7 @@ import {
   idParamSchema,
   roomsQuerySchema,
   saveImageSchema,
+  updateRoomImageSchema,
   updateRoomSchema,
   uploadUrlSchema,
 } from "@hotel/shared";
@@ -107,6 +108,14 @@ export function createRoomRouter(db: DbExecutor, options: RoomRouterOptions = {}
     validate(idParamSchema, "params"),
     validate(saveImageSchema, "body"),
     roomController.saveRoomImage,
+  );
+  router.patch(
+    "/:id/images/:imageId",
+    authenticate,
+    authorize("admin"),
+    validate(roomImageParamSchema, "params"),
+    validate(updateRoomImageSchema, "body"),
+    roomController.setRoomImageCover,
   );
   router.delete(
     "/:id/images/:imageId",
