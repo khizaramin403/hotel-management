@@ -12,7 +12,7 @@ import {
   MessageOutlined,
 } from "@ant-design/icons";
 import { Avatar, Button, Drawer, Dropdown, Skeleton, Tooltip, type MenuProps } from "antd";
-import { NotificationBell } from "@/features/notifications";
+import { NotificationBell, PushNotificationMenuItem } from "@/features/notifications";
 import { PUBLIC_NAV_ITEMS, getPostLoginHome } from "@/lib/navigation";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuthStatus, selectAuthUser } from "@/store/slices/authSlice";
@@ -126,6 +126,11 @@ export function PublicHeader() {
                 label: <Link href={getPostLoginHome(user.role)}>Dashboard</Link>,
               },
             ]),
+        { type: "divider" as const },
+        {
+          key: "push-notifications",
+          label: <PushNotificationMenuItem />,
+        },
         { type: "divider" as const },
         {
           key: "logout",
