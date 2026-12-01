@@ -102,7 +102,7 @@ jobs:
       - name: Typecheck
         run: |
           pnpm typecheck
-          pnpm exec tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution Bundler --esModuleInterop --skipLibCheck --types node scripts/backup-db.ts scripts/restore-db.ts scripts/lib/dbBackupHelpers.ts scripts/db-backup.test.ts scripts/postman-run.ts scripts/types/newman.d.ts
+          pnpm exec tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution Bundler --esModuleInterop --skipLibCheck --types node scripts/backup-db.ts scripts/restore-db.ts scripts/lib/dbBackupHelpers.ts scripts/db-backup.test.ts scripts/postman-run.ts scripts/postman-run.test.ts scripts/types/newman.d.ts
 
       - name: Run unit and integration tests
         run: |

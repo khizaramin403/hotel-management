@@ -1,0 +1,133 @@
+# Production EC2 Deploy Workflow
+#
+# Rollback procedure (run via SSH on the EC2 host):
+#   1. cd "${APP_DIR:-/var/www/hotel-management}"
+#   2. Check previous commit printed in deploy logs (or run `git log -n 5 --oneline`)
+#   3. git checkout <previous-commit-sha>
+#   4. pnpm install --frozen-lockfile && pnpm build
+#   5. (Optional, only if a migration was applied and must be reverted)
+#      pnpm --filter @hotel/<service> migrate:down
+#   6. pm2 reload infra/pm2/ecosystem.config.js --update-env
+#   7. Verify: curl -fsS "${APP_URL%/}/health"
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install dependencies for post-deploy checks
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate deployment configuration
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          for var_name in EC2_HOST EC2_USER EC2_SSH_KEY APP_URL; do
+            if [ -z "${!var_name}" ]; then
+              echo "Missing required configuration: ${var_name}"
+              exit 1
+            fi
+          done
+
+      - name: Deploy to EC2 via SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          APP_DIR: ${{ vars.APP_DIR || '/var/www/hotel-management' }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "${EC2_USER}@${EC2_HOST}" bash -s -- "$APP_DIR" <<'EOF'
+            set -euo pipefail
+            APP_DIR="$1"
+            cd "$APP_DIR"
+            PREV_COMMIT="$(git rev-parse HEAD)"
+            echo "Previous deployed commit: ${PREV_COMMIT}"
+
+            git pull --ff-only origin main
+            NEW_COMMIT="$(git rev-parse HEAD)"
+            echo "Deploying commit: ${NEW_COMMIT}"
+
+            pnpm install --frozen-lockfile
+            pnpm build
+
+            pnpm --filter @hotel/auth-service migrate:up
+            pnpm --filter @hotel/room-service migrate:up
+            pnpm --filter @hotel/booking-service migrate:up
+            pnpm --filter @hotel/chat-service migrate:up
+            pnpm --filter @hotel/notification-service migrate:up
+
+            pm2 reload infra/pm2/ecosystem.config.js --update-env
+          EOF
+
+      - name: Health smoke test
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+          TARGET_URL="${APP_URL%/}/health"
+          for _ in $(seq 1 15); do
+            if curl -fsS "$TARGET_URL"; then
+              echo ""
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Health check failed for ${TARGET_URL}"
+          exit 1
+
+      - name: Run read-only Newman smoke tests against APP_URL
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          POSTMAN_READ_ONLY: "true"
+          POSTMAN_FOLDERS: "00 Health"
+          NEWMAN_REPORT_PATH: reports/newman-deploy-report.json
+        run: POSTMAN_HOST_URL="${APP_URL%/}" pnpm postman:run
+
+      - name: Upload deploy Newman report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-deploy-report
+          path: reports/newman-deploy-report.json
+          if-no-files-found: warn

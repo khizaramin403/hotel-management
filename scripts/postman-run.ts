@@ -1,9 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import newman from "newman";
 
-interface PostmanItem {
+export interface PostmanItem {
   name: string;
+  request?: {
+    method?: string;
+  };
   item?: PostmanItem[];
 }
 
@@ -57,10 +61,56 @@ function loadDotEnv(envPath: string): void {
   }
 }
 
-function filterImageRequests(items: PostmanItem[]): PostmanItem[] {
+const READ_ONLY_METHODS = new Set(["GET", "HEAD"]);
+const DEFAULT_READ_ONLY_FOLDERS = ["00 Health"];
+
+export function filterImageRequests(items: PostmanItem[]): PostmanItem[] {
   return items
     .filter((item) => !SKIPPED_REQUEST_NAMES.has(item.name))
     .map((item) => (item.item ? { ...item, item: filterImageRequests(item.item) } : item));
+}
+
+/** Keeps only read-only (`GET` / `HEAD`) requests when running smoke checks against production. */
+export function filterReadOnlyRequests(items: PostmanItem[]): PostmanItem[] {
+  const result: PostmanItem[] = [];
+  for (const item of items) {
+    if (item.item) {
+      const children = filterReadOnlyRequests(item.item);
+      if (children.length > 0) {
+        result.push({ ...item, item: children });
+      }
+      continue;
+    }
+    const method = item.request?.method?.toUpperCase() ?? "GET";
+    if (READ_ONLY_METHODS.has(method)) {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+/** Selects collection folders to run from explicit CLI/env list or defaults (`00-07`, or `00 Health` in read-only mode). */
+export function resolveFoldersToRun(
+  items: PostmanItem[],
+  options: { readOnly: boolean; foldersCsv?: string },
+): string[] {
+  const folderNames = items.map((folder) => folder.name);
+  const explicit = options.foldersCsv
+    ?.split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  if (explicit && explicit.length > 0) {
+    return folderNames.filter((name) =>
+      explicit.some((wanted) => name === wanted || name.startsWith(`${wanted} `)),
+    );
+  }
+
+  if (options.readOnly) {
+    return folderNames.filter((name) => DEFAULT_READ_ONLY_FOLDERS.includes(name));
+  }
+
+  return folderNames.filter((name) => /^0[0-7]\b/.test(name));
 }
 
 async function main(): Promise<void> {
@@ -75,8 +125,15 @@ async function main(): Promise<void> {
     "postman/hotel-platform.postman_environment.json",
   );
 
+  const readOnly =
+    process.argv.includes("--read-only") ||
+    process.env.POSTMAN_READ_ONLY?.trim().toLowerCase() === "true";
+
   const collection = JSON.parse(fs.readFileSync(collectionPath, "utf8")) as PostmanCollection;
   collection.item = filterImageRequests(collection.item);
+  if (readOnly) {
+    collection.item = filterReadOnlyRequests(collection.item);
+  }
 
   const environment = JSON.parse(fs.readFileSync(environmentPath, "utf8")) as PostmanEnvironment;
   const hostUrl = (process.env.POSTMAN_HOST_URL?.trim() || "http://localhost:8080").replace(
@@ -92,9 +149,11 @@ async function main(): Promise<void> {
     envVarOverrides.push({ key: "webhook_secret", value: webhookSecret });
   }
 
-  const folders = collection.item
-    .filter((folder) => /^0[0-7]\b/.test(folder.name))
-    .map((folder) => folder.name);
+  const foldersArgIdx = process.argv.indexOf("--folders");
+  const foldersCsv =
+    (foldersArgIdx !== -1 ? process.argv[foldersArgIdx + 1]?.trim() : undefined) ||
+    process.env.POSTMAN_FOLDERS?.trim();
+  const folders = resolveFoldersToRun(collection.item, { readOnly, foldersCsv });
 
   const reportArgIdx = process.argv.indexOf("--report");
   const reportPath =
@@ -132,7 +191,12 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+const isDirectEntry =
+  process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectEntry) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
