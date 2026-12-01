@@ -1,6 +1,8 @@
+import http from "node:http";
 import { createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
+import { createChatSocketServer } from "./socket";
 
 function start(): void {
   loadRootEnv();
@@ -20,7 +22,16 @@ function start(): void {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
   });
 
-  const server = app.listen(env.port, () => {
+  const server = http.createServer(app);
+  const socketServer = createChatSocketServer(server, {
+    db: pool,
+    redisUrl: env.REDIS_URL,
+    allowedOrigins: env.ALLOWED_ORIGINS,
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    logger,
+  });
+
+  server.listen(env.port, () => {
     logger.info({ port: env.port, trustProxy: env.trustProxy }, "chat-service listening");
   });
 
@@ -31,10 +42,10 @@ function start(): void {
         ? "chat-service port already in use"
         : "chat-service server error",
     );
-    void pool.end().finally(() => process.exit(1));
+    void Promise.allSettled([socketServer.close(), pool.end()]).finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [() => pool.end()], { logger });
+  gracefulShutdown(server, [() => socketServer.close(), () => pool.end()], { logger });
 }
 
 start();

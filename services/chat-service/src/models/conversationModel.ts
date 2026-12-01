@@ -1,4 +1,4 @@
-import type { Conversation, CursorMeta, Message, PaginationMeta } from "@hotel/shared";
+import type { Conversation, CursorMeta, Message, PaginationMeta, Role } from "@hotel/shared";
 import type { DbExecutor } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -74,6 +74,13 @@ export interface ListMessagesFilters {
   conversationId: number;
   cursor?: number; // id < cursor (newest first)
   limit: number;
+}
+
+export interface CreateMessageInput {
+  conversationId: number;
+  senderId: number;
+  senderRole: Role;
+  text: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,12 +287,96 @@ export const conversationModel = {
     if (!row) return null;
     return rowToConversation(row);
   },
+
+  /**
+   * Updates `last_message_at` (and assigns `staff_id` if unset when staff/admin replies).
+   */
+  async touchLastMessage(
+    db: DbExecutor,
+    conversationId: number,
+    lastMessageAt: string,
+    staffId?: number,
+  ): Promise<void> {
+    if (staffId !== undefined) {
+      await db.query(
+        `UPDATE chat.conversations
+         SET last_message_at = $2,
+             staff_id = COALESCE(staff_id, $3)
+         WHERE id = $1`,
+        [conversationId, lastMessageAt, staffId],
+      );
+      return;
+    }
+
+    await db.query(
+      `UPDATE chat.conversations
+       SET last_message_at = $2
+       WHERE id = $1`,
+      [conversationId, lastMessageAt],
+    );
+  },
+
+  /**
+   * Returns a conversation summary for the staff room with `lastMessage` and staff-side `unreadCount`.
+   */
+  async findForStaffSummary(db: DbExecutor, id: number): Promise<Conversation | null> {
+    const result = await db.query<ConversationRow>(
+      `SELECT
+         c.id,
+         c.guest_id,
+         c.guest_name,
+         c.staff_id,
+         c.status,
+         c.last_message_at,
+         c.created_at,
+         m.text           AS last_message_text,
+         m.created_at     AS last_message_created_at,
+         COALESCE(
+           (SELECT COUNT(*) FROM chat.messages msg
+            WHERE msg.conversation_id = c.id
+              AND msg.sender_role = 'guest'
+              AND msg.id > COALESCE(
+                (SELECT MAX(cr.last_read_message_id) FROM chat.conversation_reads cr
+                 WHERE cr.conversation_id = c.id AND cr.user_id <> c.guest_id),
+                0
+              )
+           ),
+           0
+         ) AS unread_count
+       FROM chat.conversations c
+       LEFT JOIN chat.messages m ON m.id = (
+         SELECT id FROM chat.messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1
+       )
+       WHERE c.id = $1`,
+      [id],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return rowToConversation(row);
+  },
 };
 
 // ---------------------------------------------------------------------------
 // Message model
 // ---------------------------------------------------------------------------
 export const messageModel = {
+  /**
+   * Inserts a new message into a conversation and returns the created Message.
+   */
+  async create(db: DbExecutor, input: CreateMessageInput): Promise<Message> {
+    const result = await db.query<MessageRow>(
+      `INSERT INTO chat.messages (conversation_id, sender_id, sender_role, text)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, conversation_id, sender_id, sender_role, text, created_at`,
+      [input.conversationId, input.senderId, input.senderRole, input.text],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new Error("Insert message did not return a row");
+    }
+    return rowToMessage(row);
+  },
+
   /**
    * Returns messages for a conversation using cursor-based pagination (newest first).
    * Returns up to `limit` messages where id < cursor (if cursor provided).
@@ -331,5 +422,53 @@ export const messageModel = {
       items: rows.map(rowToMessage),
       meta: { nextCursor },
     };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Conversation reads model
+// ---------------------------------------------------------------------------
+export const conversationReadModel = {
+  /**
+   * Upserts the read marker for a user in a conversation.
+   * When `messageId` is omitted, uses the latest message ID in the conversation.
+   */
+  async upsert(
+    db: DbExecutor,
+    conversationId: number,
+    userId: number,
+    messageId?: number,
+  ): Promise<void> {
+    if (messageId !== undefined) {
+      await db.query(
+        `INSERT INTO chat.conversation_reads (conversation_id, user_id, last_read_message_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (conversation_id, user_id)
+         DO UPDATE SET last_read_message_id = GREATEST(
+           COALESCE(chat.conversation_reads.last_read_message_id, 0),
+           EXCLUDED.last_read_message_id
+         )`,
+        [conversationId, userId, messageId],
+      );
+      return;
+    }
+
+    await db.query(
+      `INSERT INTO chat.conversation_reads (conversation_id, user_id, last_read_message_id)
+       VALUES (
+         $1,
+         $2,
+         (SELECT MAX(id) FROM chat.messages WHERE conversation_id = $1)
+       )
+       ON CONFLICT (conversation_id, user_id)
+       DO UPDATE SET last_read_message_id = NULLIF(
+         GREATEST(
+           COALESCE(chat.conversation_reads.last_read_message_id, 0),
+           COALESCE(EXCLUDED.last_read_message_id, 0)
+         ),
+         0
+       )`,
+      [conversationId, userId],
+    );
   },
 };

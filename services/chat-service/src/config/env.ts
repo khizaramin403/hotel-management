@@ -8,6 +8,7 @@ export const chatEnvSchema = z.object({
   CHAT_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(3004),
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
   DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1).default("redis://localhost:6379"),
   JWT_ACCESS_SECRET: z.string().min(1),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),

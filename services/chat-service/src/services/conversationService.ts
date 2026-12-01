@@ -1,18 +1,35 @@
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   type AuthUser,
 } from "@hotel/service-kit";
-import type { Conversation, CursorMeta, Message, PaginationMeta } from "@hotel/shared";
+import {
+  ERROR_CODE,
+  type Conversation,
+  type CursorMeta,
+  type Message,
+  type PaginationMeta,
+  type SendMessageInput,
+} from "@hotel/shared";
+import type { Pool } from "pg";
 import {
   conversationModel,
+  conversationReadModel,
   messageModel,
   type ListConversationsFilters,
 } from "../models/conversationModel";
 import type { DbExecutor } from "../models/types";
 
+export interface SendMessageResult {
+  message: Message;
+  conversation: Conversation;
+}
+
 export interface ConversationService {
   getOrCreateConversation(user: AuthUser): Promise<{ conversation: Conversation; isNew: boolean }>;
+  findOpenConversationForGuest(guestId: number): Promise<Conversation | null>;
+  verifyConversationAccess(user: AuthUser, conversationId: number): Promise<Conversation>;
   listConversations(
     user: AuthUser,
     page: number,
@@ -24,9 +41,51 @@ export interface ConversationService {
     cursor: number | undefined,
     limit: number,
   ): Promise<{ items: Message[]; meta: CursorMeta }>;
+  sendMessage(user: AuthUser, input: SendMessageInput): Promise<SendMessageResult>;
+  markConversationRead(user: AuthUser, conversationId: number): Promise<Conversation>;
+}
+
+function isPool(db: DbExecutor): db is Pool {
+  return "connect" in db && typeof db.connect === "function";
+}
+
+async function withTransaction<T>(
+  db: DbExecutor,
+  fn: (executor: DbExecutor) => Promise<T>,
+): Promise<T> {
+  if (!isPool(db)) {
+    return fn(db);
+  }
+
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export function createConversationService(db: DbExecutor): ConversationService {
+  async function assertAccess(user: AuthUser, conversationId: number): Promise<Conversation> {
+    const conversation = await conversationModel.findById(db, conversationId);
+    if (!conversation) {
+      throw new NotFoundError("Conversation not found");
+    }
+
+    // Access check: a guest can only access their own conversation
+    if (user.role === "guest" && conversation.guestId !== user.id) {
+      throw new ForbiddenError("Access denied");
+    }
+
+    return conversation;
+  }
+
   return {
     async getOrCreateConversation(user: AuthUser) {
       const existing = await conversationModel.findOpenByGuest(db, user.id);
@@ -35,6 +94,14 @@ export function createConversationService(db: DbExecutor): ConversationService {
       }
       const conversation = await conversationModel.create(db, user.id, user.name);
       return { conversation, isNew: true };
+    },
+
+    async findOpenConversationForGuest(guestId: number) {
+      return conversationModel.findOpenByGuest(db, guestId);
+    },
+
+    async verifyConversationAccess(user: AuthUser, conversationId: number) {
+      return assertAccess(user, conversationId);
     },
 
     async listConversations(user: AuthUser, page: number, limit: number) {
@@ -57,17 +124,55 @@ export function createConversationService(db: DbExecutor): ConversationService {
       cursor: number | undefined,
       limit: number,
     ) {
-      const conversation = await conversationModel.findById(db, conversationId);
-      if (!conversation) {
+      await assertAccess(user, conversationId);
+      return messageModel.list(db, { conversationId, cursor, limit });
+    },
+
+    async sendMessage(user: AuthUser, input: SendMessageInput): Promise<SendMessageResult> {
+      const existing = await assertAccess(user, input.conversationId);
+      if (existing.status === "closed") {
+        throw new ConflictError("Conversation is closed", ERROR_CODE.INVALID_STATE);
+      }
+
+      return withTransaction(db, async (tx) => {
+        const message = await messageModel.create(tx, {
+          conversationId: input.conversationId,
+          senderId: user.id,
+          senderRole: user.role,
+          text: input.text,
+        });
+
+        const staffId =
+          user.role === "staff" || user.role === "admin" ? user.id : undefined;
+        await conversationModel.touchLastMessage(
+          tx,
+          input.conversationId,
+          message.createdAt,
+          staffId,
+        );
+
+        await conversationReadModel.upsert(tx, input.conversationId, user.id, message.id);
+
+        const updatedConversation = await conversationModel.findForStaffSummary(
+          tx,
+          input.conversationId,
+        );
+        if (!updatedConversation) {
+          throw new NotFoundError("Conversation not found");
+        }
+
+        return { message, conversation: updatedConversation };
+      });
+    },
+
+    async markConversationRead(user: AuthUser, conversationId: number): Promise<Conversation> {
+      await assertAccess(user, conversationId);
+      await conversationReadModel.upsert(db, conversationId, user.id);
+      const updated = await conversationModel.findForStaffSummary(db, conversationId);
+      if (!updated) {
         throw new NotFoundError("Conversation not found");
       }
-
-      // Access check: a guest can only see their own conversation
-      if (user.role === "guest" && conversation.guestId !== user.id) {
-        throw new ForbiddenError("Access denied");
-      }
-
-      return messageModel.list(db, { conversationId, cursor, limit });
+      return updated;
     },
   };
 }
