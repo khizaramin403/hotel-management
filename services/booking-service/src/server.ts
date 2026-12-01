@@ -1,4 +1,10 @@
-import { createLogger, createPool, createRedis, gracefulShutdown } from "@hotel/service-kit";
+import {
+  closeAllQueues,
+  createLogger,
+  createPool,
+  createRedis,
+  gracefulShutdown,
+} from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
 
@@ -37,10 +43,14 @@ function start(): void {
         ? "booking-service port already in use"
         : "booking-service server error",
     );
-    void Promise.allSettled([pool.end(), redis.quit()]).finally(() => process.exit(1));
+    void Promise.allSettled([closeAllQueues(), pool.end(), redis.quit()]).finally(() =>
+      process.exit(1),
+    );
   });
 
-  gracefulShutdown(server, [() => pool.end(), () => redis.quit()], { logger });
+  gracefulShutdown(server, [() => closeAllQueues(), () => pool.end(), () => redis.quit()], {
+    logger,
+  });
 }
 
 start();

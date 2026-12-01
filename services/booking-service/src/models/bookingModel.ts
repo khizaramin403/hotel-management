@@ -12,6 +12,7 @@ import type { DbExecutor } from "./types";
 export interface CreateBookingRecordInput {
   userId: number;
   guestName: string;
+  guestEmail?: string | null;
   roomId: number;
   roomNumber: string;
   roomType: RoomType;
@@ -151,6 +152,7 @@ export async function createBooking(
     `INSERT INTO bookings.bookings (
        user_id,
        guest_name,
+       guest_email,
        room_id,
        room_number,
        room_type,
@@ -166,10 +168,10 @@ export async function createBooking(
        idempotency_key
      )
      VALUES (
-       $1, $2, $3, $4, $5,
-       $6::date, $7::date,
-       $8, $9, $10, $11, $12,
-       $13, $14, $15::uuid
+       $1, $2, $3, $4, $5, $6,
+       $7::date, $8::date,
+       $9, $10, $11, $12, $13,
+       $14, $15, $16::uuid
      )
      RETURNING
        id,
@@ -191,6 +193,7 @@ export async function createBooking(
     [
       input.userId,
       input.guestName.trim(),
+      input.guestEmail ? input.guestEmail.trim().toLowerCase() : null,
       input.roomId,
       input.roomNumber.trim(),
       input.roomType,
@@ -477,6 +480,41 @@ export async function findUnavailableRoomIds(
   return result.rows.map((row) => row.room_id);
 }
 
+/** Returns the snapshotted `guest_email` for internal notification jobs (never exposed by API). */
+export async function findGuestEmailById(
+  db: DbExecutor,
+  id: number,
+): Promise<string | null> {
+  const result = await db.query<{ guest_email: string | null }>(
+    `SELECT guest_email
+     FROM bookings.bookings
+     WHERE id = $1
+     LIMIT 1`,
+    [id],
+  );
+  return result.rows[0]?.guest_email ?? null;
+}
+
+/** Cancels all pending bookings whose `expires_at` is at or before `asOf`, returning their IDs. */
+export async function cancelExpiredPendingBookings(
+  db: DbExecutor,
+  asOf: Date = new Date(),
+): Promise<number[]> {
+  const result = await db.query<{ id: number }>(
+    `UPDATE bookings.bookings
+     SET
+       status = 'cancelled',
+       expires_at = NULL,
+       updated_at = NOW()
+     WHERE status = 'pending'
+       AND expires_at IS NOT NULL
+       AND expires_at <= $1
+     RETURNING id`,
+    [asOf],
+  );
+  return result.rows.map((row) => row.id);
+}
+
 // ---------------------------------------------------------------------------
 // Report types
 // ---------------------------------------------------------------------------
@@ -596,6 +634,8 @@ export const bookingModel = {
   findById,
   findByIdForUpdate,
   findByIdempotencyKey,
+  findGuestEmailById,
+  cancelExpiredPendingBookings,
   listByUser,
   listAll,
   updateStatus,

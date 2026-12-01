@@ -8,7 +8,6 @@ import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
 import { createMailer } from "./services/mailer";
 import {
-  createMaintenanceWorker,
   createNotificationWorker,
 } from "./workers/notificationProcessor";
 
@@ -33,10 +32,6 @@ function startWorker(): void {
     mailer,
     logger,
   });
-  const maintenanceWorker = createMaintenanceWorker({
-    connection,
-    logger,
-  });
 
   logger.info(
     { smtpHost: env.SMTP_HOST, smtpPort: env.SMTP_PORT },
@@ -53,7 +48,6 @@ function startWorker(): void {
 
     await Promise.allSettled([
       notificationWorker.close(),
-      maintenanceWorker.close(),
       closeAllQueues(),
     ]);
     mailer.close();

@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:worker": "tsx watch src/worker.ts",
     "build": "tsup",
     "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
     "test": "jest --runInBand",
     "lint": "eslint src migrations",
     "typecheck": "tsc --noEmit",
@@ -17,6 +19,7 @@
   "dependencies": {
     "@hotel/service-kit": "workspace:*",
     "@hotel/shared": "workspace:*",
+    "bullmq": "^6.7.10",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.1.0",

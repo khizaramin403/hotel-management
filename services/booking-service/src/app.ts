@@ -18,7 +18,10 @@ import { createBookingController } from "./controllers/bookingController";
 import type { DbExecutor } from "./models/types";
 import { createBookingRouter } from "./routes/index";
 import { createInternalBookingRouter } from "./routes/internal";
-import type { BookingLifecycleHooks } from "./services/bookingHooks";
+import {
+  createBookingHooks,
+  type BookingLifecycleHooks,
+} from "./services/bookingHooks";
 import { createBookingService } from "./services/bookingService";
 import type { RoomClient } from "./services/roomClient";
 
@@ -102,12 +105,22 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
 
   app.use(originCheck(allowedOrigins));
   if (options.db) {
+    const resolvedHooks: Partial<BookingLifecycleHooks> | undefined =
+      options.redis && !options.hooks
+        ? createBookingHooks({ connection: options.redis, logger })
+        : options.redis && options.hooks
+          ? {
+              ...createBookingHooks({ connection: options.redis, logger }),
+              ...options.hooks,
+            }
+          : options.hooks;
+
     const bookingService = createBookingService(options.db, {
       roomClient: options.roomClient,
       roomServiceUrl: options.roomServiceUrl,
       internalKey: options.internalKey,
       paymentWebhookSecret: options.paymentWebhookSecret,
-      hooks: options.hooks,
+      hooks: resolvedHooks,
       logger,
     });
     const bookingController = createBookingController(bookingService);

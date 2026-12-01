@@ -35,11 +35,13 @@ import {
 } from "../models/bookingModel";
 import { paymentModel, type CreatePaymentInput } from "../models/paymentModel";
 import type { DbExecutor } from "../models/types";
-import { defaultBookingHooks, type BookingLifecycleHooks } from "./bookingHooks";
+import {
+  defaultBookingHooks,
+  PENDING_EXPIRY_MS,
+  type BookingLifecycleHooks,
+} from "./bookingHooks";
 import { createRoomClient, type RoomClient } from "./roomClient";
 import { signWebhookPayload, verifyWebhookSignature } from "./webhookSignature";
-
-const PENDING_EXPIRY_MS = 15 * 60 * 1000;
 
 export interface BookingServiceBookingRepo {
   create(db: DbExecutor, input: CreateBookingRecordInput): Promise<Booking>;
@@ -50,6 +52,7 @@ export interface BookingServiceBookingRepo {
     userId: number,
     idempotencyKey: string,
   ): Promise<Booking | null>;
+  findGuestEmailById?(db: DbExecutor, id: number): Promise<string | null>;
   listByUser(
     db: DbExecutor,
     userId: number,
@@ -297,7 +300,10 @@ export function createBookingService(
     });
 
     if (confirmedBooking) {
-      await hooks.onBookingConfirmed(confirmedBooking);
+      const guestEmail =
+        (await bookings.findGuestEmailById?.(db, confirmedBooking.id)) ?? null;
+      await hooks.onBookingConfirmed(confirmedBooking, { guestEmail });
+      await hooks.onBookingPaidOrCancelled?.(confirmedBooking.id);
     }
 
     return { received: true };
@@ -344,6 +350,7 @@ export function createBookingService(
           bookings.create(tx, {
             userId: user.id,
             guestName: user.name,
+            guestEmail: user.email,
             roomId: room.id,
             roomNumber: room.number,
             roomType: room.type,
@@ -359,6 +366,7 @@ export function createBookingService(
             idempotencyKey,
           }),
         );
+        await hooks.onBookingCreated?.(booking);
         return { booking, isReplay: false };
       } catch (error: unknown) {
         const pgCode = getPgErrorCode(error);
@@ -431,7 +439,10 @@ export function createBookingService(
         return updated;
       });
 
-      await hooks.onBookingCancelled(cancelledBooking);
+      const guestEmail =
+        (await bookings.findGuestEmailById?.(db, cancelledBooking.id)) ?? null;
+      await hooks.onBookingCancelled(cancelledBooking, { guestEmail });
+      await hooks.onBookingPaidOrCancelled?.(cancelledBooking.id);
       return cancelledBooking;
     },
 
