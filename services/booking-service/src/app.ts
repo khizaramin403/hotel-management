@@ -141,7 +141,7 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
       }),
     );
   }
-  app.use(healthRouter("booking-service"));
+  app.use(healthRouter("booking-service", { db: options.db, redis: options.redis }));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
 

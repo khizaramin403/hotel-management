@@ -102,4 +102,17 @@ describe("booking-service app scaffold", () => {
     expect(parsed.ROOM_SERVICE_URL).toBe("http://127.0.0.1:3002");
     expect(() => getEnv({ NODE_ENV: "development" })).toThrow();
   });
+
+  it("reports degraded status on GET /health when db or redis is down", async () => {
+    const degradedApp = createApp({
+      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) },
+      redis: { ping: jest.fn().mockRejectedValue(new Error("redis down")) } as unknown as NonNullable<
+        Parameters<typeof createApp>[0]
+      >["redis"],
+      logger,
+    });
+    const res = await request(degradedApp).get("/health");
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ status: "degraded", checks: { db: "down", redis: "down" } });
+  });
 });

@@ -40,7 +40,11 @@ function start(): void {
     void Promise.allSettled([pool.end(), redis.quit()]).finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [() => pool.end(), () => redis.quit()], { logger });
+  gracefulShutdown(
+    server,
+    [() => pool.end(), () => redis.quit().catch(() => redis.disconnect())],
+    { logger },
+  );
 }
 
 start();

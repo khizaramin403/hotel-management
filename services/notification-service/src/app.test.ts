@@ -45,4 +45,17 @@ describe("notification-service app scaffold", () => {
     expect(env.SMTP_PORT).toBe(1025);
     expect(env.SMTP_FROM).toBe("noreply@hotel.local");
   });
+
+  it("reports degraded status on GET /health when db or redis is down", async () => {
+    const degradedApp = createApp({
+      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) },
+      redis: { ping: jest.fn().mockResolvedValue("PONG") } as unknown as NonNullable<
+        Parameters<typeof createApp>[0]
+      >["redis"],
+      logger,
+    });
+    const res = await request(degradedApp).get("/health");
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ status: "degraded", checks: { db: "down", redis: "ok" } });
+  });
 });

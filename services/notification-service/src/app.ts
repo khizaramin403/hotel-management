@@ -12,6 +12,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
 import type { DbExecutor } from "./models/types";
 import { createNotificationRouter } from "./routes/index";
@@ -19,6 +20,7 @@ import { createPushService, type PushService, type VapidConfig } from "./service
 
 export interface NotificationAppOptions {
   db?: DbExecutor;
+  redis?: Redis;
   pushService?: PushService;
   vapidConfig?: VapidConfig;
   jwtAccessSecret?: string;
@@ -107,7 +109,7 @@ export function createApp(options: NotificationAppOptions = {}): express.Express
     );
   }
 
-  app.use(healthRouter("notification-service"));
+  app.use(healthRouter("notification-service", { db: options.db, redis: options.redis }));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
 

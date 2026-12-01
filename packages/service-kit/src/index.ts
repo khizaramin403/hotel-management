@@ -37,7 +37,13 @@ export {
   ValidationError,
   type AppErrorOptions,
 } from "./errors";
-export { healthRouter } from "./health";
+export {
+  healthRouter,
+  type HealthDbLike,
+  type HealthDependencyStatus,
+  type HealthRedisLike,
+  type HealthRouterOptions,
+} from "./health";
 export { closeDefaultLimiterRedis, ipKeyGenerator, limiter, type LimiterOptions } from "./limiter";
 export {
   createLogger,

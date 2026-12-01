@@ -2,6 +2,7 @@ import {
   closeAllQueues,
   createLogger,
   createPool,
+  createRedis,
   getQueue,
   gracefulShutdown,
 } from "@hotel/service-kit";
@@ -24,6 +25,7 @@ function start(): void {
     schema: "notifications",
     logger,
   });
+  const redis = createRedis(env.REDIS_URL, { logger });
 
   // Register BullMQ queues with configured retry/retention defaults.
   getQueue(QUEUE_NAME.NOTIFICATIONS, { redisUrl: env.REDIS_URL, logger });
@@ -31,6 +33,7 @@ function start(): void {
 
   const app = createApp({
     db: pool,
+    redis,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     vapidConfig: {
       publicKey: env.VAPID_PUBLIC_KEY,
@@ -53,10 +56,22 @@ function start(): void {
         ? "notification-service port already in use"
         : "notification-service server error",
     );
-    void Promise.allSettled([closeAllQueues(), pool.end()]).finally(() => process.exit(1));
+    void Promise.allSettled([
+      closeAllQueues(),
+      pool.end(),
+      redis.quit().catch(() => redis.disconnect()),
+    ]).finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [() => closeAllQueues(), () => pool.end()], { logger });
+  gracefulShutdown(
+    server,
+    [
+      () => closeAllQueues(),
+      () => pool.end(),
+      () => redis.quit().catch(() => redis.disconnect()),
+    ],
+    { logger },
+  );
 }
 
 start();

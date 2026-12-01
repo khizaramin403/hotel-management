@@ -40,6 +40,7 @@ export type QueueJobNameFor<Name extends string> = Name extends "notifications"
     : string;
 
 const cachedQueues = new Map<string, Queue>();
+const trackedCustomQueues = new Set<Queue>();
 let sharedQueueRedis: Redis | null = null;
 let sharedQueueRedisUrl: string | null = null;
 
@@ -92,6 +93,8 @@ export function getQueue<Name extends QueueName | (string & {})>(
 
   if (!options.connection) {
     cachedQueues.set(cacheKey, queue as unknown as Queue);
+  } else {
+    trackedCustomQueues.add(queue as unknown as Queue);
   }
 
   return queue;
@@ -99,8 +102,12 @@ export function getQueue<Name extends QueueName | (string & {})>(
 
 /** Closes all cached BullMQ queues and the shared queue Redis connection. */
 export async function closeAllQueues(): Promise<void> {
-  const queues = Array.from(cachedQueues.values());
+  const queues = [
+    ...Array.from(cachedQueues.values()),
+    ...Array.from(trackedCustomQueues.values()),
+  ];
   cachedQueues.clear();
+  trackedCustomQueues.clear();
 
   await Promise.allSettled(queues.map((q) => q.close()));
 

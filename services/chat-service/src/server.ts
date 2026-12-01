@@ -1,5 +1,11 @@
 import http from "node:http";
-import { closeAllQueues, createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
+import {
+  closeAllQueues,
+  createLogger,
+  createPool,
+  createRedis,
+  gracefulShutdown,
+} from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
 import { createChatSocketServer } from "./socket";
@@ -13,9 +19,11 @@ function start(): void {
     schema: "chat",
     logger,
   });
+  const redis = createRedis(env.REDIS_URL, { logger });
 
   const app = createApp({
     db: pool,
+    redis,
     trustProxy: env.trustProxy,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
@@ -48,15 +56,29 @@ function start(): void {
         ? "chat-service port already in use"
         : "chat-service server error",
     );
-    void Promise.allSettled([socketServer.close(), closeAllQueues(), pool.end()]).finally(() =>
-      process.exit(1),
-    );
+    void Promise.allSettled([
+      socketServer.close(),
+      closeAllQueues(),
+      pool.end(),
+      redis.quit().catch(() => redis.disconnect()),
+    ]).finally(() => process.exit(1));
   });
 
   gracefulShutdown(
     server,
-    [() => socketServer.close(), () => closeAllQueues(), () => pool.end()],
-    { logger },
+    [
+      () => socketServer.close(),
+      () => closeAllQueues(),
+      () => pool.end(),
+      () => redis.quit().catch(() => redis.disconnect()),
+    ],
+    {
+      logger,
+      // Disconnect WebSocket clients first so server.close() does not wait indefinitely on open sockets.
+      beforeServerClose: () => {
+        socketServer.io.disconnectSockets(true);
+      },
+    },
   );
 }
 

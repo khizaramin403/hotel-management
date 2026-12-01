@@ -108,7 +108,7 @@ export function createApp(options: AuthAppOptions = {}): express.Express {
       }),
     );
   }
-  app.use(healthRouter("auth-service"));
+  app.use(healthRouter("auth-service", { db: options.db, redis: options.redis }));
   if (enableDocs) {
     app.use("/docs", createDocsRouter());
   }

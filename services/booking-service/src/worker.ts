@@ -4,6 +4,7 @@ import {
   createPool,
   createQueueConnection,
   getQueue,
+  gracefulShutdown,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -53,38 +54,21 @@ function startWorker(): void {
     "booking-service expiry worker started",
   );
 
-  let shuttingDown = false;
-  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
-    if (shuttingDown) {
-      return;
-    }
-    shuttingDown = true;
-    logger.info({ signal }, "booking-worker shutting down");
-    clearInterval(sweepTimer);
-
-    const forceTimer = setTimeout(() => {
-      logger.error("booking-worker shutdown timed out; forcing exit");
-      process.exit(1);
-    }, 10_000);
-    forceTimer.unref();
-
-    await worker.close().catch((err: unknown) => {
-      logger.error({ err }, "error closing booking worker");
-    });
-
-    await Promise.allSettled([
-      closeAllQueues(),
-      connection.quit().catch(() => {
-        connection.disconnect();
-      }),
-      pool.end(),
-    ]);
-    clearTimeout(forceTimer);
-    process.exit(0);
-  };
-
-  process.on("SIGINT", () => void shutdown("SIGINT"));
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  gracefulShutdown(
+    null,
+    [
+      () => worker.close(),
+      () => closeAllQueues(),
+      () => connection.quit().catch(() => connection.disconnect()),
+      () => pool.end(),
+    ],
+    {
+      logger,
+      beforeServerClose: () => {
+        clearInterval(sweepTimer);
+      },
+    },
+  );
 }
 
 startWorker();

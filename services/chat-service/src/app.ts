@@ -12,6 +12,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type Redis from "ioredis";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
 import { createChatController } from "./controllers/chatController";
 import type { DbExecutor } from "./models/types";
@@ -21,6 +22,7 @@ import type { IceServersConfig } from "./services/iceServers";
 
 export interface ChatAppOptions {
   db?: DbExecutor;
+  redis?: Redis;
   trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
@@ -99,7 +101,7 @@ export function createApp(options: ChatAppOptions = {}): express.Express {
     );
   }
 
-  app.use(healthRouter("chat-service"));
+  app.use(healthRouter("chat-service", { db: options.db, redis: options.redis }));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
 

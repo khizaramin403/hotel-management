@@ -105,4 +105,28 @@ describe("auth-service app scaffold", () => {
     expect(parsed.enableDocs).toBe(false);
     expect(() => getEnv({ NODE_ENV: "development" })).toThrow();
   });
+
+  it("reports degraded status on GET /health when db or redis is down", async () => {
+    const healthyApp = createApp({
+      db: { query: jest.fn().mockResolvedValue({ rows: [] }) },
+      redis: { ping: jest.fn().mockResolvedValue("PONG") } as unknown as NonNullable<
+        Parameters<typeof createApp>[0]
+      >["redis"],
+      logger,
+    });
+    const okRes = await request(healthyApp).get("/health");
+    expect(okRes.status).toBe(200);
+    expect(okRes.body).toMatchObject({ status: "ok", checks: { db: "ok", redis: "ok" } });
+
+    const degradedApp = createApp({
+      db: { query: jest.fn().mockRejectedValue(new Error("pg down")) },
+      redis: { ping: jest.fn().mockResolvedValue("PONG") } as unknown as NonNullable<
+        Parameters<typeof createApp>[0]
+      >["redis"],
+      logger,
+    });
+    const badRes = await request(degradedApp).get("/health");
+    expect(badRes.status).toBe(503);
+    expect(badRes.body).toMatchObject({ status: "degraded", checks: { db: "down", redis: "ok" } });
+  });
 });

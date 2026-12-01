@@ -142,7 +142,7 @@ export function createApp(options: RoomAppOptions = {}): express.Express {
       }),
     );
   }
-  app.use(healthRouter("room-service"));
+  app.use(healthRouter("room-service", { db: options.db, redis: options.redis }));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
 

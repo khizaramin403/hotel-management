@@ -4,6 +4,7 @@ import {
   createPool,
   createQueueConnection,
   getQueue,
+  gracefulShutdown,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
@@ -63,39 +64,18 @@ function startWorker(): void {
     "notification-service workers started",
   );
 
-  let shuttingDown = false;
-  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
-    if (shuttingDown) {
-      return;
-    }
-    shuttingDown = true;
-    logger.info({ signal }, "notification-worker shutting down");
-
-    const forceTimer = setTimeout(() => {
-      logger.error("notification-worker shutdown timed out; forcing exit");
-      process.exit(1);
-    }, 10_000);
-    forceTimer.unref();
-
-    // Wait for in-flight jobs to finish before closing DB pool, mailer, and Redis connections.
-    await notificationWorker.close().catch((err: unknown) => {
-      logger.error({ err }, "error closing notification worker");
-    });
-
-    await Promise.allSettled([
-      closeAllQueues(),
-      ...(pool ? [pool.end()] : []),
-    ]);
-    mailer.close();
-    await connection.quit().catch(() => {
-      connection.disconnect();
-    });
-    clearTimeout(forceTimer);
-    process.exit(0);
-  };
-
-  process.on("SIGINT", () => void shutdown("SIGINT"));
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  // Wait for in-flight jobs to finish before closing queues, DB pool, mailer, and Redis connection.
+  gracefulShutdown(
+    null,
+    [
+      () => notificationWorker.close(),
+      () => closeAllQueues(),
+      ...(pool ? [() => pool.end()] : []),
+      () => mailer.close(),
+      () => connection.quit().catch(() => connection.disconnect()),
+    ],
+    { logger },
+  );
 }
 
 startWorker();

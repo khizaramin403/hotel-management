@@ -48,9 +48,15 @@ function start(): void {
     );
   });
 
-  gracefulShutdown(server, [() => closeAllQueues(), () => pool.end(), () => redis.quit()], {
-    logger,
-  });
+  gracefulShutdown(
+    server,
+    [
+      () => closeAllQueues(),
+      () => pool.end(),
+      () => redis.quit().catch(() => redis.disconnect()),
+    ],
+    { logger },
+  );
 }
 
 start();
