@@ -12,7 +12,7 @@ import {
   MenuUnfoldOutlined,
 } from "@ant-design/icons";
 import { Avatar, Button, Drawer, Dropdown, Layout, Menu, Tooltip, type MenuProps } from "antd";
-import { NotificationBell } from "@/features/notifications";
+import { NotificationBell, PushNotificationMenuItem } from "@/features/notifications";
 import {
   getDashboardNavItems,
   getDashboardPageTitle,
@@ -69,6 +69,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
       key: "hotel",
       icon: <HomeOutlined aria-hidden="true" />,
       label: <Link href="/">Public site</Link>,
+    },
+    { type: "divider" },
+    {
+      key: "push-notifications",
+      label: <PushNotificationMenuItem />,
     },
     { type: "divider" },
     {
