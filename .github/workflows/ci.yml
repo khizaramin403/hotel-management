@@ -12,6 +12,61 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hotel
+          POSTGRES_PASSWORD: hotel_ci_password
+          POSTGRES_DB: hotel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hotel -d hotel"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://hotel:hotel_ci_password@localhost:5432/hotel
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET || 'ci-test-jwt-access-secret-min-32-chars-01' }}
+      JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET || 'ci-test-jwt-refresh-secret-min-32-chars-02' }}
+      JWT_ACCESS_TTL: 15m
+      INTERNAL_KEY: ${{ secrets.INTERNAL_KEY || 'ci-test-internal-key-min-32-chars-03' }}
+      PAYMENT_WEBHOOK_SECRET: ${{ secrets.PAYMENT_WEBHOOK_SECRET || 'ci-test-webhook-secret-min-32-chars-04' }}
+      TURN_SECRET: ${{ secrets.TURN_SECRET || 'ci-test-turn-secret-min-32-chars-05' }}
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:8080,http://127.0.0.1:8080
+      GATEWAY_PORT: 8080
+      AUTH_SERVICE_PORT: 3001
+      ROOM_SERVICE_PORT: 3002
+      BOOKING_SERVICE_PORT: 3003
+      CHAT_SERVICE_PORT: 3004
+      NOTIFICATION_SERVICE_PORT: 3005
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      SMTP_FROM: noreply@hotel.local
+      S3_ENDPOINT: http://localhost:9000
+      S3_BUCKET: hotel-images
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      IMAGE_BASE_URL: /images
+      NEXT_PUBLIC_USE_MOCKS: "false"
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:8080
+      LOG_LEVEL: warn
+      NEWMAN_REPORT_PATH: reports/newman-report.json
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,11 +88,81 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Typecheck
-        run: pnpm typecheck
+      - name: Run database migrations
+        run: |
+          pnpm --filter @hotel/auth-service migrate:up
+          pnpm --filter @hotel/room-service migrate:up
+          pnpm --filter @hotel/booking-service migrate:up
+          pnpm --filter @hotel/chat-service migrate:up
+          pnpm --filter @hotel/notification-service migrate:up
 
-      - name: Test
-        run: pnpm test
-
-      - name: Build
+      - name: Build packages and apps
         run: pnpm build
+
+      - name: Typecheck
+        run: |
+          pnpm typecheck
+          pnpm exec tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution Bundler --esModuleInterop --skipLibCheck --types node scripts/backup-db.ts scripts/restore-db.ts scripts/lib/dbBackupHelpers.ts scripts/db-backup.test.ts scripts/postman-run.ts scripts/types/newman.d.ts
+
+      - name: Run unit and integration tests
+        run: |
+          pnpm test
+          pnpm exec tsx --test scripts/db-backup.test.ts
+
+      - name: Seed database for API suite
+        run: |
+          pnpm seed:auth
+          pnpm seed:rooms
+          pnpm seed:bookings
+
+      - name: Start stack and run Newman API suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          pids=()
+          cleanup() {
+            for pid in "${pids[@]:-}"; do
+              kill "$pid" 2>/dev/null || true
+            done
+          }
+          trap cleanup EXIT
+
+          node services/auth-service/dist/server.js > reports/auth-service.log 2>&1 & pids+=($!)
+          node services/room-service/dist/server.js > reports/room-service.log 2>&1 & pids+=($!)
+          node services/booking-service/dist/server.js > reports/booking-service.log 2>&1 & pids+=($!)
+          node services/chat-service/dist/server.js > reports/chat-service.log 2>&1 & pids+=($!)
+          node services/notification-service/dist/server.js > reports/notification-service.log 2>&1 & pids+=($!)
+          node infra/dev-gateway/dist/server.js > reports/dev-gateway.log 2>&1 & pids+=($!)
+
+          ready=false
+          for _ in $(seq 1 40); do
+            if node -e '
+              fetch("http://127.0.0.1:8080/health")
+                .then((r) => r.json())
+                .then((j) => process.exit(j.status === "ok" && Object.values(j.services || {}).every((s) => s === "up") ? 0 : 1))
+                .catch(() => process.exit(1));
+            '; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != "true" ]; then
+            echo "Gateway health did not become ready"
+            tail -n 50 reports/*.log || true
+            exit 1
+          fi
+
+          POSTMAN_HOST_URL=http://127.0.0.1:8080 pnpm postman:run
+
+      - name: Upload Newman report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-report
+          path: |
+            reports/newman-report.json
+            reports/*.log
+          if-no-files-found: warn

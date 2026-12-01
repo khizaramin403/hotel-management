@@ -96,6 +96,16 @@ async function main(): Promise<void> {
     .filter((folder) => /^0[0-7]\b/.test(folder.name))
     .map((folder) => folder.name);
 
+  const reportArgIdx = process.argv.indexOf("--report");
+  const reportPath =
+    (reportArgIdx !== -1 ? process.argv[reportArgIdx + 1]?.trim() : undefined) ||
+    process.env.NEWMAN_REPORT_PATH?.trim() ||
+    "";
+
+  if (reportPath) {
+    fs.mkdirSync(path.dirname(path.resolve(reportPath)), { recursive: true });
+  }
+
   await new Promise<void>((resolve, reject) => {
     newman.run(
       {
@@ -103,7 +113,8 @@ async function main(): Promise<void> {
         environment: environment as unknown as newman.NewmanRunOptions["environment"],
         envVar: envVarOverrides,
         folder: folders,
-        reporters: ["cli"],
+        reporters: reportPath ? ["cli", "json"] : ["cli"],
+        ...(reportPath ? { reporter: { json: { export: reportPath } } } : {}),
       },
       (err, summary) => {
         if (err) {

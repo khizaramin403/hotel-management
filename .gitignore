@@ -18,6 +18,9 @@ coverage/
 # Backups
 backups/
 
+# Reports
+reports/
+
 # OS files
 .DS_Store
 Thumbs.db
