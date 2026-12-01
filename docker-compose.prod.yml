@@ -1,3 +1,5 @@
+name: hotel-prod
+
 x-service-env: &service-env
   NODE_ENV: production
   DATABASE_URL: postgresql://${POSTGRES_USER:-hotel}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod.local}@postgres:5432/${POSTGRES_DB:-hotel}
