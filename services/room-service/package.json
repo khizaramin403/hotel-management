@@ -15,6 +15,8 @@
     "migrate:create": "node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js create --migrations-dir migrations --migration-file-language ts --migration-filename-format index"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@hotel/service-kit": "workspace:*",
     "@hotel/shared": "workspace:*",
     "cookie-parser": "^1.4.7",

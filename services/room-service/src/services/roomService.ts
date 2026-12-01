@@ -5,14 +5,22 @@ import {
   nightsBetween,
   type AvailabilityQuery,
   type CreateRoomInput,
+  type Image,
   type PaginationMeta,
   type Role,
   type Room,
   type RoomDetail,
   type RoomsQuery,
+  type SaveImageInput,
   type UpdateRoomInput,
+  type UploadUrlInput,
 } from "@hotel/shared";
 import type Redis from "ioredis";
+import {
+  imageModel,
+  type CreateImageInput,
+  type DeletedImageResult,
+} from "../models/imageModel";
 import { roomModel, type ListRoomsFilters, type RoomLookupOptions } from "../models/roomModel";
 import type { DbExecutor } from "../models/types";
 import { createBookingClient, type BookingClient } from "./bookingClient";
@@ -23,6 +31,17 @@ import {
   ROOM_LIST_TTL_SECONDS,
   type RoomCache,
 } from "./cache";
+import {
+  buildRoomImageKey,
+  buildVariantKeys,
+  createS3ImageStorage,
+  isValidRoomImageKey,
+  MAX_IMAGE_SIZE_BYTES,
+  MAX_IMAGES_PER_ROOM,
+  PRESIGNED_PUT_TTL_SECONDS,
+  type ImageStorage,
+  type S3StorageConfig,
+} from "./s3Storage";
 
 const MAX_ROOM_CAPACITY = 8;
 
@@ -55,16 +74,30 @@ export interface RoomServiceRoomRepo {
   countActive(db: DbExecutor): Promise<number>;
 }
 
+export interface RoomServiceImageRepo {
+  countByRoomId(db: DbExecutor, roomId: number): Promise<number>;
+  create(db: DbExecutor, input: CreateImageInput): Promise<Image>;
+  delete(db: DbExecutor, roomId: number, imageId: number): Promise<DeletedImageResult | null>;
+}
+
 export interface RoomServiceOptions {
   rooms?: Partial<RoomServiceRoomRepo>;
+  images?: Partial<RoomServiceImageRepo>;
   redis?: Redis;
   logger?: Logger;
   cachePrefix?: string;
   cache?: RoomCache;
   imageBaseUrl?: string;
+  imageStorage?: ImageStorage;
+  s3Config?: Partial<S3StorageConfig>;
   bookingClient?: BookingClient;
   bookingServiceUrl?: string;
   internalKey?: string;
+}
+
+export interface RoomImageUploadUrlResult {
+  uploadUrl: string;
+  key: string;
 }
 
 export interface RoomListResult {
@@ -96,6 +129,9 @@ export interface RoomService {
   createRoom(input: CreateRoomInput): Promise<RoomDetail>;
   updateRoom(id: number, input: UpdateRoomInput): Promise<RoomDetail>;
   deleteRoom(id: number): Promise<void>;
+  createImageUploadUrl(roomId: number, input: UploadUrlInput): Promise<RoomImageUploadUrlResult>;
+  saveRoomImage(roomId: number, input: SaveImageInput): Promise<Image>;
+  deleteRoomImage(roomId: number, imageId: number): Promise<void>;
   invalidateRooms(): Promise<number>;
 }
 
@@ -120,6 +156,9 @@ function assertCapacityWithinBounds(capacity: number | undefined): void {
 /** Creates the room business-logic service using the provided database executor, repository, and cache. */
 export function createRoomService(db: DbExecutor, options: RoomServiceOptions = {}): RoomService {
   const rooms: RoomServiceRoomRepo = options.rooms ? { ...roomModel, ...options.rooms } : roomModel;
+  const images: RoomServiceImageRepo = options.images
+    ? { ...imageModel, ...options.images }
+    : imageModel;
   const logger = options.logger;
   const cache =
     options.cache ??
@@ -128,6 +167,7 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
       logger,
       prefix: options.cachePrefix,
     });
+  const imageStorage = options.imageStorage ?? createS3ImageStorage(options.s3Config);
   const bookingClient =
     options.bookingClient ??
     createBookingClient({
@@ -409,6 +449,109 @@ export function createRoomService(db: DbExecutor, options: RoomServiceOptions = 
       const deleted = await rooms.softDelete(db, id);
       if (!deleted) {
         throw new NotFoundError("Room not found");
+      }
+
+      await cache.invalidateRooms();
+    },
+
+    async createImageUploadUrl(
+      roomId: number,
+      input: UploadUrlInput,
+    ): Promise<RoomImageUploadUrlResult> {
+      const existingRoom = await rooms.findById(db, roomId, {
+        includeInactive: true,
+        imageBaseUrl,
+      });
+      if (!existingRoom) {
+        throw new NotFoundError("Room not found");
+      }
+
+      const imageCount = await images.countByRoomId(db, roomId);
+      if (imageCount >= MAX_IMAGES_PER_ROOM) {
+        throw new ValidationError(
+          [{ field: "roomId", message: `Maximum ${MAX_IMAGES_PER_ROOM} images allowed per room` }],
+          `Maximum ${MAX_IMAGES_PER_ROOM} images allowed per room`,
+        );
+      }
+
+      const key = buildRoomImageKey(roomId, input.fileType);
+      const uploadUrl = await imageStorage.createPresignedPutUrl({
+        key,
+        contentType: input.fileType,
+        expiresInSeconds: PRESIGNED_PUT_TTL_SECONDS,
+      });
+
+      return { uploadUrl, key };
+    },
+
+    async saveRoomImage(roomId: number, input: SaveImageInput): Promise<Image> {
+      const existingRoom = await rooms.findById(db, roomId, {
+        includeInactive: true,
+        imageBaseUrl,
+      });
+      if (!existingRoom) {
+        throw new NotFoundError("Room not found");
+      }
+
+      const trimmedKey = input.key.trim();
+      if (!isValidRoomImageKey(roomId, trimmedKey)) {
+        throw new ValidationError(
+          [{ field: "key", message: "Image key must belong to the target room" }],
+          "Invalid input",
+        );
+      }
+
+      const imageCount = await images.countByRoomId(db, roomId);
+      if (imageCount >= MAX_IMAGES_PER_ROOM) {
+        throw new ValidationError(
+          [{ field: "key", message: `Maximum ${MAX_IMAGES_PER_ROOM} images allowed per room` }],
+          `Maximum ${MAX_IMAGES_PER_ROOM} images allowed per room`,
+        );
+      }
+
+      const head = await imageStorage.headObject(trimmedKey);
+      if (!head.exists) {
+        throw new ValidationError(
+          [{ field: "key", message: "Uploaded image object does not exist" }],
+          "Uploaded image object not found",
+        );
+      }
+      if (
+        head.contentLength === undefined ||
+        head.contentLength <= 0 ||
+        head.contentLength > MAX_IMAGE_SIZE_BYTES
+      ) {
+        throw new ValidationError(
+          [{ field: "key", message: "Uploaded image must be 5 MB or less" }],
+          "Image size exceeds 5 MB limit",
+        );
+      }
+
+      const createdImage = await images.create(db, {
+        roomId,
+        key: trimmedKey,
+        isCover: input.isCover,
+        imageBaseUrl,
+      });
+
+      await cache.invalidateRooms();
+      return createdImage;
+    },
+
+    async deleteRoomImage(roomId: number, imageId: number): Promise<void> {
+      const deleted = await images.delete(db, roomId, imageId);
+      if (!deleted) {
+        throw new NotFoundError("Image not found");
+      }
+
+      const keysToDelete = [deleted.key, ...buildVariantKeys(deleted.key)];
+      try {
+        await imageStorage.deleteObjects(keysToDelete);
+      } catch (err: unknown) {
+        logger?.error(
+          { err, roomId, imageId, keys: keysToDelete },
+          "failed deleting room image objects from storage",
+        );
       }
 
       await cache.invalidateRooms();

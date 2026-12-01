@@ -23,6 +23,13 @@ function start(): void {
     internalKey: env.INTERNAL_KEY,
     bookingServiceUrl: env.BOOKING_SERVICE_URL,
     imageBaseUrl: env.IMAGE_BASE_URL,
+    s3Config: {
+      endpoint: env.S3_ENDPOINT,
+      bucket: env.S3_BUCKET,
+      region: env.S3_REGION,
+      accessKey: env.S3_ACCESS_KEY,
+      secretKey: env.S3_SECRET_KEY,
+    },
     isProduction: env.NODE_ENV === "production",
   });
 

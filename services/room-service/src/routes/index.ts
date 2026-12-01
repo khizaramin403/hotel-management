@@ -4,19 +4,30 @@ import {
   createRoomSchema,
   idParamSchema,
   roomsQuerySchema,
+  saveImageSchema,
   updateRoomSchema,
+  uploadUrlSchema,
 } from "@hotel/shared";
 import { Router } from "express";
 import type Redis from "ioredis";
+import { z } from "zod";
 import { createRoomController, type RoomController } from "../controllers/roomController";
 import { createOptionalAuthenticate } from "../middleware/optionalAuth";
 import type { DbExecutor } from "../models/types";
 import type { BookingClient } from "../services/bookingClient";
 import { createRoomService } from "../services/roomService";
+import type { ImageStorage, S3StorageConfig } from "../services/s3Storage";
+
+const roomImageParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  imageId: z.coerce.number().int().positive(),
+});
 
 export interface RoomRouterOptions {
   accessSecret?: string;
   imageBaseUrl?: string;
+  imageStorage?: ImageStorage;
+  s3Config?: Partial<S3StorageConfig>;
   bookingClient?: BookingClient;
   bookingServiceUrl?: string;
   internalKey?: string;
@@ -37,6 +48,8 @@ export function createRoomRouter(db: DbExecutor, options: RoomRouterOptions = {}
     createRoomController(
       createRoomService(db, {
         imageBaseUrl: options.imageBaseUrl,
+        imageStorage: options.imageStorage,
+        s3Config: options.s3Config,
         bookingClient: options.bookingClient,
         bookingServiceUrl: options.bookingServiceUrl,
         internalKey: options.internalKey,
@@ -77,6 +90,30 @@ export function createRoomRouter(db: DbExecutor, options: RoomRouterOptions = {}
     authorize("admin"),
     validate(idParamSchema, "params"),
     roomController.deleteRoom,
+  );
+
+  router.post(
+    "/:id/images/upload-url",
+    authenticate,
+    authorize("admin"),
+    validate(idParamSchema, "params"),
+    validate(uploadUrlSchema, "body"),
+    roomController.createImageUploadUrl,
+  );
+  router.post(
+    "/:id/images",
+    authenticate,
+    authorize("admin"),
+    validate(idParamSchema, "params"),
+    validate(saveImageSchema, "body"),
+    roomController.saveRoomImage,
+  );
+  router.delete(
+    "/:id/images/:imageId",
+    authenticate,
+    authorize("admin"),
+    validate(roomImageParamSchema, "params"),
+    roomController.deleteRoomImage,
   );
 
   return router;
