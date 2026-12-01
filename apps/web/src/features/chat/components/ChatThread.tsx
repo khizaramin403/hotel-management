@@ -480,7 +480,12 @@ export function ChatThread({
         <Button
           type="default"
           icon={<PhoneOutlined aria-hidden="true" />}
-          disabled={!isSocketConnected || callStatus === "ringing" || callStatus === "connected"}
+          disabled={
+            !isSocketConnected ||
+            callStatus === "ringing" ||
+            callStatus === "connecting" ||
+            callStatus === "connected"
+          }
           onClick={() => {
             if (onCall) {
               onCall(conversation);

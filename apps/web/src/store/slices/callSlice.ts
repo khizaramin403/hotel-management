@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-export type CallStatus = "idle" | "ringing" | "connected" | "ended";
+export type CallStatus = "idle" | "ringing" | "connecting" | "connected" | "ended";
 export type CallDirection = "incoming" | "outgoing" | null;
 
 export interface CallParticipantPayload {
@@ -16,6 +16,7 @@ export interface CallState {
   peerName: string | null;
   muted: boolean;
   endedDurationText: string | null;
+  error: string | null;
 }
 
 const initialState: CallState = {
@@ -26,6 +27,7 @@ const initialState: CallState = {
   peerName: null,
   muted: false,
   endedDurationText: null,
+  error: null,
 };
 
 function resolveCallPayload(payload: number | CallParticipantPayload): CallParticipantPayload {
@@ -45,6 +47,7 @@ const callSlice = createSlice({
       state.peerName = peerName ?? null;
       state.muted = false;
       state.endedDurationText = null;
+      state.error = null;
     },
     receiveIncomingCall(state, action: PayloadAction<number | CallParticipantPayload>) {
       const { conversationId, peerName } = resolveCallPayload(action.payload);
@@ -55,11 +58,19 @@ const callSlice = createSlice({
       state.peerName = peerName ?? null;
       state.muted = false;
       state.endedDurationText = null;
+      state.error = null;
+    },
+    connectPendingCall(state) {
+      if (state.status === "ringing") {
+        state.status = "connecting";
+        state.startedAt = null;
+      }
     },
     acceptCall(state, action: PayloadAction<string | undefined>) {
       state.status = "connected";
       state.startedAt = action.payload ?? new Date().toISOString();
       state.endedDurationText = null;
+      state.error = null;
     },
     setCallMuted(state, action: PayloadAction<boolean>) {
       state.muted = action.payload;
@@ -72,6 +83,19 @@ const callSlice = createSlice({
       state.muted = false;
       state.endedDurationText = action.payload ?? state.endedDurationText ?? "00:00";
     },
+    setCallError(state, action: PayloadAction<string>) {
+      state.error = action.payload;
+    },
+    clearCallError(state) {
+      state.error = null;
+    },
+    dismissEndedCall(state) {
+      const preservedError = state.error;
+      return {
+        ...initialState,
+        error: preservedError,
+      };
+    },
     resetCall() {
       return initialState;
     },
@@ -81,10 +105,14 @@ const callSlice = createSlice({
 export const {
   startOutgoingCall,
   receiveIncomingCall,
+  connectPendingCall,
   acceptCall,
   setCallMuted,
   toggleCallMute,
   endCall,
+  setCallError,
+  clearCallError,
+  dismissEndedCall,
   resetCall,
 } = callSlice.actions;
 export const callReducer = callSlice.reducer;
@@ -97,3 +125,4 @@ export const selectCallPeerName = (state: { call: CallState }) => state.call.pee
 export const selectCallMuted = (state: { call: CallState }) => state.call.muted;
 export const selectCallEndedDurationText = (state: { call: CallState }) =>
   state.call.endedDurationText;
+export const selectCallError = (state: { call: CallState }) => state.call.error;

@@ -21,11 +21,14 @@ import { makeStore } from "@/store";
 import { setAuthUser } from "@/store/slices/authSlice";
 import {
   type CallEngine,
+  MICROPHONE_ACCESS_ERROR_MESSAGE,
   MockCallEngine,
+  RealCallEngine,
   computeElapsedCallSeconds,
   formatCallDuration,
   getCallEngine,
   resetCallEngine,
+  setCallEngine,
 } from "../lib/callEngine";
 import { clearPendingCallOffers } from "../lib/callSignaling";
 import { CALL_ENDED_DISMISS_MS, CallPopup } from "./CallPopup";
@@ -401,4 +404,103 @@ describe("CallPopup and call state machine", () => {
     expect(dialog).toBeDefined();
     expect(screen.getByTestId("call-status-text").textContent).toContain("Calling...");
   }, 15_000);
+
+  it("shows Alert 'Microphone access is needed for calls' when mic permission is denied", async () => {
+    const guest = getMockUsers().find((u) => u.id === 1)!;
+    setCurrentSessionUser(guest);
+
+    const conversation: Conversation = {
+      id: 1,
+      guestId: 1,
+      guestName: "Sara Khan",
+      staffId: 2,
+      status: "open",
+      lastMessage: null,
+      unreadCount: 0,
+    };
+
+    vi.spyOn(chatEndpoint, "createConversation").mockResolvedValue(conversation);
+    vi.spyOn(chatEndpoint, "listConversationMessages").mockResolvedValue({
+      data: [],
+      meta: { nextCursor: null },
+    });
+
+    const deniedEngine = new RealCallEngine({
+      getUserMedia: vi.fn(async () => {
+        throw new DOMException("Denied", "NotAllowedError");
+      }),
+    });
+    setCallEngine(deniedEngine);
+
+    const socket = new MockSocket();
+    const { store } = renderWithCallContext(<GuestChatView />, { user: guest, socket });
+
+    const callButton = await screen.findByRole("button", { name: /call/i });
+    await waitFor(() => {
+      expect((callButton as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    await act(async () => {
+      fireEvent.click(callButton);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(MICROPHONE_ACCESS_ERROR_MESSAGE);
+    });
+    expect(store.getState().call.status).toBe("idle");
+  });
+
+  it("handles busy rejection and cleans up active call on page unload", async () => {
+    const guest = getMockUsers().find((u) => u.id === 1)!;
+    setCurrentSessionUser(guest);
+
+    const socket = new MockSocket();
+    const emitSpy = vi.spyOn(socket, "emit");
+    const cleanupSpy = vi.spyOn(getCallEngine(), "cleanup");
+
+    const { store } = renderWithCallContext(<div />, { user: guest, socket });
+
+    // Busy rejection shows busy alert
+    act(() => {
+      socket.simulateServerEvent("call:incoming", {
+        conversationId: 10,
+        fromUserId: 2,
+        sdp: { type: "offer", sdp: "sdp" },
+      });
+    });
+
+    act(() => {
+      socket.simulateServerEvent("call:rejected", { conversationId: 10, reason: "busy" });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("User is busy on another call.");
+    });
+    expect(store.getState().call.status).toBe("ended");
+
+    // Simulate active connected call and page beforeunload -> cleans up engine and emits call:end
+    act(() => {
+      socket.simulateServerEvent("call:incoming", {
+        conversationId: 11,
+        fromUserId: 2,
+        sdp: { type: "offer", sdp: "sdp" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /accept/i }));
+      await Promise.resolve();
+    });
+    expect(store.getState().call.status).toBe("connected");
+
+    cleanupSpy.mockClear();
+    emitSpy.mockClear();
+
+    act(() => {
+      window.dispatchEvent(new Event("beforeunload"));
+    });
+
+    expect(cleanupSpy).toHaveBeenCalled();
+    expect(emitSpy).toHaveBeenCalledWith("call:end", { conversationId: 11 });
+  });
 });

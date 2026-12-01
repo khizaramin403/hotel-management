@@ -7,16 +7,19 @@ import {
   CloseOutlined,
   PhoneOutlined,
 } from "@ant-design/icons";
-import { Avatar, Button, Tooltip } from "antd";
+import { Alert, Avatar, Button, Tooltip } from "antd";
 import { getUserInitials } from "@/components/layout/layoutUtils";
 import { useSocket } from "@/providers/SocketProvider";
 import { useAppDispatch, useAppSelector, useAppStore } from "@/store/hooks";
 import { selectAuthRole } from "@/store/slices/authSlice";
 import {
+  clearCallError,
+  dismissEndedCall,
   resetCall,
   selectCallConversationId,
   selectCallDirection,
   selectCallEndedDurationText,
+  selectCallError,
   selectCallMuted,
   selectCallPeerName,
   selectCallStartedAt,
@@ -74,6 +77,7 @@ export function CallPopup() {
   const peerNameFromState = useAppSelector(selectCallPeerName);
   const muted = useAppSelector(selectCallMuted);
   const endedDurationText = useAppSelector(selectCallEndedDurationText);
+  const callError = useAppSelector(selectCallError);
   const currentRole = useAppSelector(selectAuthRole);
 
   const elapsedSeconds = useCallElapsedSeconds(status, startedAt);
@@ -84,7 +88,7 @@ export function CallPopup() {
     }
 
     const timer = window.setTimeout(() => {
-      dispatch(resetCall());
+      dispatch(dismissEndedCall());
     }, CALL_ENDED_DISMISS_MS);
 
     return () => {
@@ -92,7 +96,25 @@ export function CallPopup() {
     };
   }, [dispatch, status]);
 
-  if (status === "idle" || conversationId === null) {
+  if (status === "idle" && callError === null) {
+    return null;
+  }
+
+  if ((status === "idle" || conversationId === null) && callError !== null) {
+    return (
+      <div className="fixed right-0 bottom-0 left-0 z-50 w-full p-4 sm:right-6 sm:bottom-6 sm:left-auto sm:w-[320px] sm:p-0">
+        <Alert
+          type="error"
+          showIcon
+          closable
+          message={callError}
+          onClose={() => dispatch(clearCallError())}
+        />
+      </div>
+    );
+  }
+
+  if (conversationId === null) {
     return null;
   }
 
@@ -104,9 +126,11 @@ export function CallPopup() {
       ? direction === "incoming"
         ? "Incoming call..."
         : "Calling..."
-      : status === "connected"
-        ? `Connected ${formatCallDuration(elapsedSeconds)}`
-        : `Call ended ${endedDurationText ?? "00:00"}`;
+      : status === "connecting"
+        ? "Connecting..."
+        : status === "connected"
+          ? `Connected ${formatCallDuration(elapsedSeconds)}`
+          : `Call ended ${endedDurationText ?? "00:00"}`;
 
   const handleDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -138,6 +162,17 @@ export function CallPopup() {
             />
           </Tooltip>
         </div>
+      ) : null}
+
+      {callError ? (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          message={callError}
+          className="mb-3 text-left"
+          onClose={() => dispatch(clearCallError())}
+        />
       ) : null}
 
       <div className="flex flex-col items-center text-center">
@@ -193,7 +228,7 @@ export function CallPopup() {
               Accept
             </Button>
           </div>
-        ) : status === "ringing" && direction === "outgoing" ? (
+        ) : (status === "ringing" && direction === "outgoing") || status === "connecting" ? (
           <div className="mt-5 flex items-center justify-center">
             <Tooltip title="End call">
               <Button

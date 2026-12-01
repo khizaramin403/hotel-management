@@ -24,6 +24,7 @@ export interface CallIcePayload {
 
 export interface CallStatePayload {
   conversationId: number;
+  reason?: string;
 }
 
 export interface SocketClientToServerEvents {

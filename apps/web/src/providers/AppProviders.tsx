@@ -20,7 +20,7 @@ import {
   setAuthLoading,
   setAuthUser,
 } from "@/store/slices/authSlice";
-import { resetCall, selectCallStatus } from "@/store/slices/callSlice";
+import { resetCall, selectCallError, selectCallStatus } from "@/store/slices/callSlice";
 import { resetChat } from "@/store/slices/chatSlice";
 import { resetNotifications } from "@/store/slices/notificationsSlice";
 import { AntdProvider } from "./AntdProvider";
@@ -59,6 +59,7 @@ function AuthenticatedSocketGate({ children }: Readonly<{ children: ReactNode }>
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const userId = useAppSelector((state) => state.auth.user?.id ?? null);
   const callStatus = useAppSelector(selectCallStatus);
+  const callError = useAppSelector(selectCallError);
 
   useEffect(() => {
     configureApiRateLimitHandler((error) => {
@@ -76,7 +77,7 @@ function AuthenticatedSocketGate({ children }: Readonly<{ children: ReactNode }>
   return (
     <SocketProvider key={userId}>
       {children}
-      {callStatus !== "idle" ? <DynamicCallPopup /> : null}
+      {callStatus !== "idle" || callError !== null ? <DynamicCallPopup /> : null}
     </SocketProvider>
   );
 }

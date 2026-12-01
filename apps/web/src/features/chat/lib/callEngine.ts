@@ -1,4 +1,17 @@
+import { isChatMockEnabled } from "@/lib/socket";
+import { RealCallEngine } from "./realCallEngine";
+
+export interface CallEngineCallbacks {
+  onIceCandidate?: (conversationId: number, candidate: unknown) => void;
+  onConnectionStateChange?: (conversationId: number, state: RTCPeerConnectionState) => void;
+  onDeviceError?: (conversationId: number, message: string) => void;
+}
+
 export interface CallEngine {
+  /** When true, connection transition to `connected` is driven by RTCPeerConnection state. */
+  readonly managesConnectionState?: boolean;
+  /** Binds runtime signaling and connection state callbacks onto the engine. */
+  setCallbacks?(callbacks: CallEngineCallbacks): void;
   /** Initiates an outgoing call and returns the mock or real SDP offer. */
   startOffer(conversationId: number): Promise<unknown>;
   /** Answers an incoming call given the caller's SDP offer and returns the SDP answer. */
@@ -16,6 +29,7 @@ export interface CallEngine {
 }
 
 export class MockCallEngine implements CallEngine {
+  readonly managesConnectionState = false;
   private muted = false;
 
   async startOffer(conversationId: number): Promise<unknown> {
@@ -56,20 +70,44 @@ export class MockCallEngine implements CallEngine {
   }
 }
 
-let activeCallEngine: CallEngine = new MockCallEngine();
+let activeCallEngine: CallEngine | null = null;
+let lastResolvedMockMode: boolean | null = null;
+
+function createDefaultCallEngine(): CallEngine {
+  return isChatMockEnabled() ? new MockCallEngine() : new RealCallEngine();
+}
 
 export function getCallEngine(): CallEngine {
+  const mockMode = isChatMockEnabled();
+  if (activeCallEngine === null) {
+    activeCallEngine = createDefaultCallEngine();
+    lastResolvedMockMode = mockMode;
+  } else if (lastResolvedMockMode !== null && lastResolvedMockMode !== mockMode) {
+    // Re-resolve default engine automatically when env mock mode changes across tests.
+    activeCallEngine.cleanup();
+    activeCallEngine = createDefaultCallEngine();
+    lastResolvedMockMode = mockMode;
+  }
   return activeCallEngine;
 }
 
 export function setCallEngine(engine: CallEngine): void {
   activeCallEngine = engine;
+  lastResolvedMockMode = null;
 }
 
 export function resetCallEngine(): void {
-  activeCallEngine.cleanup();
-  activeCallEngine = new MockCallEngine();
+  activeCallEngine?.cleanup();
+  activeCallEngine = null;
+  lastResolvedMockMode = null;
 }
+
+export {
+  MICROPHONE_ACCESS_ERROR_MESSAGE,
+  MicrophoneAccessError,
+  RealCallEngine,
+  type RealCallEngineDependencies,
+} from "./realCallEngine";
 
 /** Formats non-negative elapsed seconds into MM:SS (e.g. 134 -> "02:14"). */
 export function formatCallDuration(totalSeconds: number): string {

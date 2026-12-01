@@ -5,13 +5,17 @@ import type { SocketClient } from "@/lib/socket";
 import type { AppDispatch, RootState } from "@/store";
 import {
   acceptCall,
+  connectPendingCall,
   endCall,
   receiveIncomingCall,
+  resetCall,
+  setCallError,
   setCallMuted,
   startOutgoingCall,
 } from "@/store/slices/callSlice";
 import { addChatSystemEvent } from "@/store/slices/chatSlice";
 import {
+  MicrophoneAccessError,
   computeElapsedCallSeconds,
   formatCallDuration,
   getCallEngine,
@@ -56,6 +60,50 @@ export function resolveCallPeerName(
   }
 
   return "Guest";
+}
+
+export function bindCallEngineCallbacks({
+  dispatch,
+  getState,
+  socket,
+}: {
+  dispatch: AppDispatch;
+  getState: () => Pick<RootState, "call">;
+  socket: SocketClient | null;
+}): void {
+  const engine = getCallEngine();
+  engine.setCallbacks?.({
+    onIceCandidate: (conversationId, candidate) => {
+      if (socket?.isConnected()) {
+        void socket.emit("call:ice", { conversationId, candidate }).catch(() => {});
+      }
+    },
+    onConnectionStateChange: (conversationId, state) => {
+      const current = getState().call;
+      if (current.conversationId !== conversationId) {
+        return;
+      }
+
+      if (state === "connected" && (current.status === "ringing" || current.status === "connecting")) {
+        dispatch(acceptCall(new Date().toISOString()));
+        return;
+      }
+
+      if (state === "failed" || state === "closed") {
+        const ended = finalizeCallEnded({ dispatch, getState, conversationId });
+        if (ended && state === "failed" && socket?.isConnected()) {
+          void socket.emit("call:end", { conversationId }).catch(() => {});
+        }
+      }
+    },
+    onDeviceError: (conversationId, message) => {
+      dispatch(setCallError(message));
+      const ended = finalizeCallEnded({ dispatch, getState, conversationId });
+      if (ended && socket?.isConnected()) {
+        void socket.emit("call:end", { conversationId }).catch(() => {});
+      }
+    },
+  });
 }
 
 /**
@@ -116,10 +164,15 @@ export async function initiateOutgoingCall({
   socket: SocketClient | null;
 }): Promise<boolean> {
   const currentStatus = getState().call.status;
-  if (currentStatus === "ringing" || currentStatus === "connected") {
+  if (
+    currentStatus === "ringing" ||
+    currentStatus === "connecting" ||
+    currentStatus === "connected"
+  ) {
     return false;
   }
 
+  bindCallEngineCallbacks({ dispatch, getState, socket });
   const engine = getCallEngine();
   dispatch(startOutgoingCall({ conversationId, peerName }));
 
@@ -129,7 +182,13 @@ export async function initiateOutgoingCall({
       await socket.emit("call:offer", { conversationId, sdp: offerSdp });
     }
     return true;
-  } catch {
+  } catch (error: unknown) {
+    if (error instanceof MicrophoneAccessError) {
+      engine.cleanup();
+      dispatch(resetCall());
+      dispatch(setCallError(error.message));
+      return false;
+    }
     finalizeCallEnded({ dispatch, getState, conversationId });
     return false;
   }
@@ -146,17 +205,28 @@ export async function acceptIncomingCallFlow({
   getState: () => Pick<RootState, "call">;
   socket: SocketClient | null;
 }): Promise<void> {
+  bindCallEngineCallbacks({ dispatch, getState, socket });
   const engine = getCallEngine();
   const offerSdp = consumePendingCallOffer(conversationId);
 
   try {
     const answerSdp = await engine.acceptOffer(conversationId, offerSdp);
-    dispatch(acceptCall(new Date().toISOString()));
+    if (engine.managesConnectionState) {
+      dispatch(connectPendingCall());
+    } else {
+      dispatch(acceptCall(new Date().toISOString()));
+    }
     if (socket?.isConnected()) {
       await socket.emit("call:answer", { conversationId, sdp: answerSdp });
     }
-  } catch {
+  } catch (error: unknown) {
     finalizeCallEnded({ dispatch, getState, conversationId });
+    if (socket?.isConnected()) {
+      void socket.emit("call:reject", { conversationId }).catch(() => {});
+    }
+    if (error instanceof MicrophoneAccessError) {
+      dispatch(setCallError(error.message));
+    }
   }
 }
 
@@ -217,7 +287,11 @@ export function handleIncomingCallSocketEvent({
   getState: () => Pick<RootState, "call">;
 }): void {
   const currentStatus = getState().call.status;
-  if (currentStatus === "ringing" || currentStatus === "connected") {
+  if (
+    currentStatus === "ringing" ||
+    currentStatus === "connecting" ||
+    currentStatus === "connected"
+  ) {
     return;
   }
 
@@ -241,6 +315,28 @@ export async function handleAnsweredCallSocketEvent({
     return;
   }
 
-  await getCallEngine().handleAnswer(sdp);
-  dispatch(acceptCall(new Date().toISOString()));
+  const engine = getCallEngine();
+  await engine.handleAnswer(sdp);
+  if (engine.managesConnectionState) {
+    dispatch(connectPendingCall());
+  } else {
+    dispatch(acceptCall(new Date().toISOString()));
+  }
+}
+
+export function handleRejectedCallSocketEvent({
+  conversationId,
+  reason,
+  dispatch,
+  getState,
+}: {
+  conversationId: number;
+  reason?: string;
+  dispatch: AppDispatch;
+  getState: () => Pick<RootState, "call">;
+}): void {
+  if (reason === "busy") {
+    dispatch(setCallError("User is busy on another call."));
+  }
+  finalizeCallEnded({ dispatch, getState, conversationId });
 }

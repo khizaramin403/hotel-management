@@ -5,10 +5,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { getCallEngine } from "@/features/chat/lib/callEngine";
 import {
+  bindCallEngineCallbacks,
   clearPendingCallOffers,
   finalizeCallEnded,
   handleAnsweredCallSocketEvent,
   handleIncomingCallSocketEvent,
+  handleRejectedCallSocketEvent,
   resolveCallPeerName,
 } from "@/features/chat/lib/callSignaling";
 import { observeBookingQueryNotifications } from "@/features/notifications/lib/bookingNotifications";
@@ -182,13 +184,47 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
       void getCallEngine().addIceCandidate(payload.candidate);
     };
 
-    const handleCallTerminated: ServerSocketHandler<"call:ended"> = (payload) => {
+    const handleCallRejected: ServerSocketHandler<"call:rejected"> = (payload) => {
+      handleRejectedCallSocketEvent({
+        conversationId: payload.conversationId,
+        reason: payload.reason,
+        dispatch,
+        getState: store.getState,
+      });
+    };
+
+    const handleCallEnded: ServerSocketHandler<"call:ended"> = (payload) => {
       finalizeCallEnded({
         dispatch,
         getState: store.getState,
         conversationId: payload.conversationId,
       });
     };
+
+    const handlePageUnload = () => {
+      const currentCall = store.getState().call;
+      if (
+        currentCall.conversationId !== null &&
+        (currentCall.status === "ringing" ||
+          currentCall.status === "connecting" ||
+          currentCall.status === "connected")
+      ) {
+        getCallEngine().cleanup();
+        if (activeClient.isConnected()) {
+          if (currentCall.status === "ringing" && currentCall.direction === "incoming") {
+            void activeClient
+              .emit("call:reject", { conversationId: currentCall.conversationId })
+              .catch(() => {});
+          } else {
+            void activeClient
+              .emit("call:end", { conversationId: currentCall.conversationId })
+              .catch(() => {});
+          }
+        }
+      }
+    };
+
+    bindCallEngineCallbacks({ dispatch, getState: store.getState, socket: activeClient });
 
     activeClient.on("connect", handleConnect);
     activeClient.on("disconnect", handleDisconnect);
@@ -199,13 +235,23 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
     activeClient.on("call:incoming", handleCallIncoming);
     activeClient.on("call:answered", handleCallAnswered);
     activeClient.on("call:ice", handleCallIce);
-    activeClient.on("call:rejected", handleCallTerminated);
-    activeClient.on("call:ended", handleCallTerminated);
+    activeClient.on("call:rejected", handleCallRejected);
+    activeClient.on("call:ended", handleCallEnded);
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("beforeunload", handlePageUnload);
+      window.addEventListener("pagehide", handlePageUnload);
+    }
 
     dispatch(setSocketStatus(activeClient.isConnected() ? "connected" : "connecting"));
     activeClient.connect();
 
     return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("beforeunload", handlePageUnload);
+        window.removeEventListener("pagehide", handlePageUnload);
+      }
+      handlePageUnload();
       activeClient.off("connect", handleConnect);
       activeClient.off("disconnect", handleDisconnect);
       activeClient.off("connect_error", handleConnectError);
@@ -215,8 +261,8 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
       activeClient.off("call:incoming", handleCallIncoming);
       activeClient.off("call:answered", handleCallAnswered);
       activeClient.off("call:ice", handleCallIce);
-      activeClient.off("call:rejected", handleCallTerminated);
-      activeClient.off("call:ended", handleCallTerminated);
+      activeClient.off("call:rejected", handleCallRejected);
+      activeClient.off("call:ended", handleCallEnded);
       activeClient.disconnect();
       dispatch(setSocketStatus("disconnected"));
       clearPendingCallOffers();
