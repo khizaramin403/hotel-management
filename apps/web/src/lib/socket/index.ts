@@ -1,3 +1,4 @@
+import { MockSocket } from "@/mocks/socket";
 import { RealSocket } from "./realSocket";
 import type { SocketClient } from "./types";
 
@@ -35,8 +36,6 @@ export function getSocketUrl(): string {
 
 export function createSocketClient(): SocketClient {
   if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && isChatMockEnabled()) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { MockSocket } = require("@/mocks/socket") as typeof import("@/mocks/socket");
     return new MockSocket();
   }
   return new RealSocket(getSocketUrl());
