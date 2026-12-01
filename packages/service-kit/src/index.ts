@@ -45,6 +45,15 @@ export {
   type CreateLoggerOptions,
   type Logger,
 } from "./logger";
+export {
+  closeAllQueues,
+  createQueueConnection,
+  DEFAULT_QUEUE_JOB_OPTIONS,
+  getQueue,
+  type GetQueueOptions,
+  type QueueDataFor,
+  type QueueJobNameFor,
+} from "./queue";
 export { createRedis, type CreateRedisOptions } from "./redis";
 export { requestId } from "./requestId";
 export { created, ok, type ResponseMeta } from "./response";

@@ -2,10 +2,14 @@ import { z } from "zod";
 import {
   apiErrorSchema,
   availabilityQuerySchema,
+  bookingCancelledJobSchema,
+  bookingConfirmedJobSchema,
+  bookingExpireJobSchema,
   bookingPaymentSummarySchema,
   bookingSchema,
   bookingStatusSchema,
   bookingsQuerySchema,
+  chatMessageJobSchema,
   conversationLastMessageSchema,
   conversationSchema,
   conversationStatusSchema,
@@ -18,17 +22,21 @@ import {
   errorResponseSchema,
   guestDetailsSchema,
   idParamSchema,
+  imageResizeJobSchema,
   imageSchema,
   imageUrlsSchema,
   loginSchema,
+  MAINTENANCE_JOB_NAMES,
   messageSchema,
   messagesQuerySchema,
+  NOTIFICATION_JOB_NAMES,
   paginationMetaSchema,
   paymentSchema,
   paymentStatusSchema,
   paymentWebhookSchema,
   pushSubscriptionSchema,
   pushUnsubscribeSchema,
+  QUEUE_NAMES,
   registerSchema,
   reportQuerySchema,
   responseEnvelopeSchema,
@@ -120,3 +128,30 @@ export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 export type PushUnsubscribeInput = z.infer<typeof pushUnsubscribeSchema>;
+
+export type QueueName = (typeof QUEUE_NAMES)[number];
+export type NotificationJobName = (typeof NOTIFICATION_JOB_NAMES)[number];
+export type MaintenanceJobName = (typeof MAINTENANCE_JOB_NAMES)[number];
+export type JobName = NotificationJobName | MaintenanceJobName;
+
+export type BookingConfirmedJobPayload = z.infer<typeof bookingConfirmedJobSchema>;
+export type BookingCancelledJobPayload = z.infer<typeof bookingCancelledJobSchema>;
+export type ChatMessageJobPayload = z.infer<typeof chatMessageJobSchema>;
+export type BookingExpireJobPayload = z.infer<typeof bookingExpireJobSchema>;
+export type ImageResizeJobPayload = z.infer<typeof imageResizeJobSchema>;
+
+export interface NotificationJobDataMap {
+  "booking.confirmed": BookingConfirmedJobPayload;
+  "booking.cancelled": BookingCancelledJobPayload;
+  "chat.message": ChatMessageJobPayload;
+}
+
+export interface MaintenanceJobDataMap {
+  "booking.expire": BookingExpireJobPayload;
+  "image.resize": ImageResizeJobPayload;
+}
+
+export type QueueJobDataMap = {
+  notifications: NotificationJobDataMap[NotificationJobName];
+  maintenance: MaintenanceJobDataMap[MaintenanceJobName];
+};

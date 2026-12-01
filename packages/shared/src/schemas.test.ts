@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  bookingCancelledJobSchema,
+  bookingConfirmedJobSchema,
+  bookingExpireJobSchema,
   bookingsQuerySchema,
+  chatMessageJobSchema,
   createBookingSchema,
   createRoomSchema,
   errorResponseSchema,
   guestDetailsSchema,
+  imageResizeJobSchema,
   loginSchema,
   paginatedResponseSchema,
   paymentWebhookSchema,
@@ -349,6 +354,58 @@ describe("additional contract schemas", () => {
         name: "Ali Raza",
         email: "staff@example.com",
         role: "staff",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates BullMQ notification and maintenance job payload schemas", () => {
+    expect(
+      bookingConfirmedJobSchema.safeParse({
+        bookingId: 101,
+        userId: 5,
+        guestName: "Sara Khan",
+        guestEmail: "sara@example.com",
+        roomNumber: "201",
+        roomType: "Deluxe",
+        checkIn: "2026-12-10",
+        checkOut: "2026-12-12",
+        nights: 2,
+        totalPrice: 33000,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      bookingCancelledJobSchema.safeParse({
+        bookingId: 101,
+        userId: 5,
+        guestName: "Sara Khan",
+        roomNumber: "201",
+        roomType: "Deluxe",
+        checkIn: "2026-12-10",
+        checkOut: "2026-12-12",
+        totalPrice: 33000,
+        refunded: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      chatMessageJobSchema.safeParse({
+        conversationId: 1,
+        messageId: 44,
+        senderId: 2,
+        senderRole: "staff",
+        senderName: "Reception",
+        recipientUserId: 5,
+        textPreview: "Your room is ready.",
+      }).success,
+    ).toBe(true);
+
+    expect(bookingExpireJobSchema.safeParse({ bookingId: 101 }).success).toBe(true);
+    expect(
+      imageResizeJobSchema.safeParse({
+        roomId: 1,
+        imageId: 2,
+        key: "rooms/1/photo.webp",
       }).success,
     ).toBe(true);
   });
