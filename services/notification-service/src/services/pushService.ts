@@ -1,6 +1,6 @@
 import { AppError, type Logger } from "@hotel/service-kit";
 import { ERROR_CODE, type PushSubscriptionInput } from "@hotel/shared";
-import webPush from "web-push";
+import { sendNotification as sendWebPushNotification } from "web-push";
 import {
   pushSubscriptionModel,
   type PushSubscriptionRecord,
@@ -69,7 +69,7 @@ export function createWebPushTransport(config: {
 }): PushTransport {
   return {
     async sendNotification(subscription, payload) {
-      const result = await webPush.sendNotification(subscription, payload, {
+      const result = await sendWebPushNotification(subscription, payload, {
         vapidDetails: {
           subject: config.subject,
           publicKey: config.publicKey,

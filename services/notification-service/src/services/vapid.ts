@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import webPush from "web-push";
+import { generateVAPIDKeys } from "web-push";
 
 const DEFAULT_VAPID_SUBJECT = "mailto:noreply@hotel.local";
 
@@ -101,7 +101,7 @@ export function generateAndWriteVapidKeys(
   options: GenerateVapidOptions = {},
 ): GenerateVapidResult {
   const envPath = options.envPath ?? resolveTargetEnvPath();
-  const keys = (options.generateKeys ?? (() => webPush.generateVAPIDKeys()))();
+  const keys = (options.generateKeys ?? generateVAPIDKeys)();
   const subject = options.subject ?? DEFAULT_VAPID_SUBJECT;
 
   const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "";
