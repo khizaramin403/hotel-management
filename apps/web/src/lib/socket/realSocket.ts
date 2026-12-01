@@ -11,11 +11,30 @@ import type {
 } from "./types";
 
 const ACK_TIMEOUT_MS = 10_000;
+const RECONNECT_DELAY_MS = 1_000;
+const RECONNECT_DELAY_MAX_MS = 10_000;
+
+interface SocketAckError {
+  error: {
+    code?: string;
+    message?: string;
+  };
+}
+
+function isSocketAckError(value: unknown): value is SocketAckError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof (value as { error?: unknown }).error === "object" &&
+    (value as { error?: unknown }).error !== null
+  );
+}
 
 interface SocketClientEmitMap {
   "message:send": (
     payload: SocketClientToServerEvents["message:send"],
-    ack: (message: Message) => void,
+    ack: (response: Message | SocketAckError) => void,
   ) => void;
   "typing:start": (payload: SocketClientToServerEvents["typing:start"]) => void;
   "typing:stop": (payload: SocketClientToServerEvents["typing:stop"]) => void;
@@ -35,6 +54,11 @@ export class RealSocket implements SocketClient {
       path: "/socket.io",
       withCredentials: true,
       autoConnect: false,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: RECONNECT_DELAY_MS,
+      reconnectionDelayMax: RECONNECT_DELAY_MAX_MS,
+      randomizationFactor: 0.5,
     });
   }
 
@@ -55,9 +79,18 @@ export class RealSocket implements SocketClient {
     payload: SocketClientToServerEvents[E],
   ): Promise<SocketAckResponses[E]> {
     if (event === "message:send") {
+      if (!this.socket.connected) {
+        throw new Error("Socket is disconnected");
+      }
+
       const ack = await this.socket
         .timeout(ACK_TIMEOUT_MS)
         .emitWithAck("message:send", payload as SocketClientToServerEvents["message:send"]);
+
+      if (isSocketAckError(ack)) {
+        throw new Error(ack.error.message || "Failed to send message");
+      }
+
       return ack as SocketAckResponses[E];
     }
 
@@ -113,6 +146,9 @@ export class RealSocket implements SocketClient {
         break;
       case "disconnect":
         this.socket[mode]("disconnect", handler as ServerSocketHandler<"disconnect">);
+        break;
+      case "connect_error":
+        this.socket[mode]("connect_error", handler as ServerSocketHandler<"connect_error">);
         break;
       case "message:new":
         this.socket[mode]("message:new", handler as ServerSocketHandler<"message:new">);

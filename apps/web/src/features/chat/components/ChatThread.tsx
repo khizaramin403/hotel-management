@@ -25,6 +25,7 @@ import { useAppDispatch, useAppSelector, useAppStore } from "@/store/hooks";
 import { selectAuthUser } from "@/store/slices/authSlice";
 import { selectCallStatus } from "@/store/slices/callSlice";
 import { setActiveConversation, type ChatSystemEvent } from "@/store/slices/chatSlice";
+import { selectSocketStatus } from "@/store/slices/uiSlice";
 import {
   flattenChronologicalMessages,
   useConversationMessagesInfiniteQuery,
@@ -108,7 +109,7 @@ export function ChatThread({
 
   const [optimisticEntries, setOptimisticEntries] = useState<OptimisticEntry[]>([]);
   const [hasNewMessagesBelow, setHasNewMessagesBelow] = useState(false);
-  const [connectedSocket, setConnectedSocket] = useState<typeof socket>(null);
+  const socketStatus = useAppSelector(selectSocketStatus);
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -179,33 +180,32 @@ export function ChatThread({
     getItemKey: (index) => timelineEntries[index]?.key ?? index,
   });
 
-  const isSocketConnected = socket !== null && (connectedSocket === socket || socket.isConnected());
+  const isSocketConnected = socket !== null && socketStatus === "connected";
   const currentUserId = currentUser?.id ?? 0;
 
-  // Track reactive socket connectivity and incoming remote message pill while scrolled up
+  // Track incoming remote messages while scrolled up and keep read marker up to date
   useEffect(() => {
     if (!socket) {
       return;
     }
 
-    const handleConnect = () => setConnectedSocket(socket);
-    const handleDisconnect = () => setConnectedSocket(null);
     const handleMessageNew: ServerSocketHandler<"message:new"> = (incoming) => {
       if (incoming.conversationId !== conversation.id) {
         return;
       }
-      if (incoming.senderId !== currentUserId && !isNearBottomRef.current) {
-        setHasNewMessagesBelow(true);
+      if (incoming.senderId !== currentUserId) {
+        if (!isNearBottomRef.current) {
+          setHasNewMessagesBelow(true);
+        }
+        if (socket.isConnected()) {
+          void socket.emit("conversation:read", { conversationId: conversation.id }).catch(() => {});
+        }
       }
     };
 
-    socket.on("connect", handleConnect);
-    socket.on("disconnect", handleDisconnect);
     socket.on("message:new", handleMessageNew);
 
     return () => {
-      socket.off("connect", handleConnect);
-      socket.off("disconnect", handleDisconnect);
       socket.off("message:new", handleMessageNew);
     };
   }, [conversation.id, currentUserId, socket]);
@@ -337,7 +337,7 @@ export function ChatThread({
 
   const deliverOptimisticMessage = useCallback(
     async (clientId: string, text: string) => {
-      if (!socket) {
+      if (!socket || !isSocketConnected || !socket.isConnected()) {
         setOptimisticEntries((prev) =>
           prev.map((entry) =>
             entry.clientId === clientId ? { ...entry, deliveryStatus: "failed" } : entry,
@@ -365,7 +365,7 @@ export function ChatThread({
         );
       }
     },
-    [conversation.id, queryClient, socket],
+    [conversation.id, isSocketConnected, queryClient, socket],
   );
 
   const handleSendMessage = useCallback(

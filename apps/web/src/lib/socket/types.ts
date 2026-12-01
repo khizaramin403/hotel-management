@@ -64,6 +64,7 @@ export interface SocketServerCustomEvents {
 export interface SocketServerToClientEvents extends SocketServerCustomEvents {
   connect: () => void;
   disconnect: (reason: string) => void;
+  connect_error: (error: Error) => void;
 }
 
 export type ClientSocketEventName = keyof SocketClientToServerEvents;

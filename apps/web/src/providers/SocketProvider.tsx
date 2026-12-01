@@ -24,8 +24,13 @@ import {
   type SocketClient,
 } from "@/lib/socket";
 import { useAppDispatch, useAppStore } from "@/store/hooks";
-import { incrementConversationUnread, setConversationTyping } from "@/store/slices/chatSlice";
+import {
+  incrementConversationUnread,
+  setConversationTyping,
+  setConversationUnread,
+} from "@/store/slices/chatSlice";
 import { addNotification } from "@/store/slices/notificationsSlice";
+import { setSocketStatus } from "@/store/slices/uiSlice";
 
 const MAX_SEEN_MESSAGE_IDS = 500;
 
@@ -126,6 +131,27 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
       conversation,
     ) => {
       upsertConversationInCache(queryClient, conversation);
+      const activeConversationId = store.getState().chat.activeConversationId;
+      if (activeConversationId !== conversation.id) {
+        dispatch(
+          setConversationUnread({
+            conversationId: conversation.id,
+            count: conversation.unreadCount,
+          }),
+        );
+      }
+    };
+
+    const handleConnect: ServerSocketHandler<"connect"> = () => {
+      dispatch(setSocketStatus("connected"));
+    };
+
+    const handleDisconnect: ServerSocketHandler<"disconnect"> = () => {
+      dispatch(setSocketStatus("disconnected"));
+    };
+
+    const handleConnectError: ServerSocketHandler<"connect_error"> = () => {
+      dispatch(setSocketStatus("disconnected"));
     };
 
     const handleCallIncoming: ServerSocketHandler<"call:incoming"> = (payload) => {
@@ -164,6 +190,9 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
       });
     };
 
+    activeClient.on("connect", handleConnect);
+    activeClient.on("disconnect", handleDisconnect);
+    activeClient.on("connect_error", handleConnectError);
     activeClient.on("message:new", handleMessageNew);
     activeClient.on("typing", handleTyping);
     activeClient.on("conversation:updated", handleConversationUpdated);
@@ -172,9 +201,14 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
     activeClient.on("call:ice", handleCallIce);
     activeClient.on("call:rejected", handleCallTerminated);
     activeClient.on("call:ended", handleCallTerminated);
+
+    dispatch(setSocketStatus(activeClient.isConnected() ? "connected" : "connecting"));
     activeClient.connect();
 
     return () => {
+      activeClient.off("connect", handleConnect);
+      activeClient.off("disconnect", handleDisconnect);
+      activeClient.off("connect_error", handleConnectError);
       activeClient.off("message:new", handleMessageNew);
       activeClient.off("typing", handleTyping);
       activeClient.off("conversation:updated", handleConversationUpdated);
@@ -184,6 +218,7 @@ export function SocketProvider({ children, client }: SocketProviderProps) {
       activeClient.off("call:rejected", handleCallTerminated);
       activeClient.off("call:ended", handleCallTerminated);
       activeClient.disconnect();
+      dispatch(setSocketStatus("disconnected"));
       clearPendingCallOffers();
       getCallEngine().cleanup();
     };

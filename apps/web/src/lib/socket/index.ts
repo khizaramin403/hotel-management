@@ -20,7 +20,7 @@ export function getSocketUrl(): string {
   if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin;
   }
-  return DEFAULT_SOCKET_URL;
+  return process.env.NODE_ENV === "production" ? "" : DEFAULT_SOCKET_URL;
 }
 
 export function createSocketClient(): SocketClient {

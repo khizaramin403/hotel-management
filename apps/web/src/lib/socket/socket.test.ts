@@ -11,6 +11,15 @@ import {
   MockSocket,
 } from "@/mocks/socket";
 
+const mockEmitWithAck = vi.fn().mockResolvedValue({
+  id: 999,
+  conversationId: 1,
+  senderId: 1,
+  senderRole: "guest",
+  text: "Real ack",
+  createdAt: "2026-11-27T10:00:00.000Z",
+});
+
 const mockIoInstance = {
   connected: false,
   connect: vi.fn(() => {
@@ -23,14 +32,7 @@ const mockIoInstance = {
   off: vi.fn(),
   emit: vi.fn(),
   timeout: vi.fn(() => ({
-    emitWithAck: vi.fn().mockResolvedValue({
-      id: 999,
-      conversationId: 1,
-      senderId: 1,
-      senderRole: "guest",
-      text: "Real ack",
-      createdAt: "2026-11-27T10:00:00.000Z",
-    }),
+    emitWithAck: mockEmitWithAck,
   })),
 };
 
@@ -85,14 +87,29 @@ describe("SocketClient abstraction and MockSocket", () => {
       path: "/socket.io",
       withCredentials: true,
       autoConnect: false,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10_000,
+      randomizationFactor: 0.5,
     });
+
+    // Without NEXT_PUBLIC_SOCKET_URL in browser, falls back to same origin
+    vi.stubEnv("NEXT_PUBLIC_SOCKET_URL", "");
+    expect(getSocketUrl()).toBe(window.location.origin);
   });
 
-  it("RealSocket connects, listens, emits non-ack events, and sends message:send with ack", async () => {
+  it("RealSocket connects, listens, emits non-ack events, handles ack errors, and rejects message:send when disconnected", async () => {
     const socket = new RealSocket("http://localhost:8080");
     const onMessage = vi.fn();
 
     socket.on("message:new", onMessage);
+
+    // Sending while disconnected rejects immediately without waiting for timeout
+    await expect(socket.emit("message:send", { conversationId: 1, text: "Offline" })).rejects.toThrow(
+      "Socket is disconnected",
+    );
+
     socket.connect();
     expect(mockIoInstance.connect).toHaveBeenCalledTimes(1);
     expect(socket.isConnected()).toBe(true);
@@ -103,6 +120,14 @@ describe("SocketClient abstraction and MockSocket", () => {
     const ack = await socket.emit("message:send", { conversationId: 1, text: "Hello" });
     expect(ack.id).toBe(999);
     expect(mockIoInstance.timeout).toHaveBeenCalledWith(10_000);
+
+    // Server ack error rejects promise so UI can show Failed/Retry
+    mockEmitWithAck.mockResolvedValueOnce({
+      error: { code: "FORBIDDEN", message: "Access denied" },
+    });
+    await expect(socket.emit("message:send", { conversationId: 99, text: "No" })).rejects.toThrow(
+      "Access denied",
+    );
 
     socket.off("message:new", onMessage);
     socket.disconnect();

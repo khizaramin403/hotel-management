@@ -595,4 +595,94 @@ describe("GuestChatView and StaffChatView", () => {
       expect(screen.getByText("No messages yet. Say hello.")).toBeDefined();
     });
   });
+
+  it("shows neutral Reconnecting... banner from Redux ui slice when disconnected, marks offline sends as failed with Retry, and deduplicates message:new by id", async () => {
+    const guest = getMockUsers().find((u) => u.id === 1)!;
+    setCurrentSessionUser(guest);
+
+    const conversation: Conversation = {
+      id: 1,
+      guestId: 1,
+      guestName: "Sara Khan",
+      staffId: 2,
+      status: "open",
+      lastMessage: null,
+      unreadCount: 0,
+    };
+
+    vi.spyOn(chatEndpoint, "createConversation").mockResolvedValue(conversation);
+    vi.spyOn(chatEndpoint, "listConversationMessages").mockResolvedValue({
+      data: [],
+      meta: { nextCursor: null },
+    });
+
+    const socket = new MockSocket();
+    const { store } = renderWithChatProviders(<GuestChatView />, { user: guest, socket });
+
+    await waitFor(() => {
+      expect(screen.getByText("Online")).toBeDefined();
+      expect(screen.queryByText("Reconnecting...")).toBeNull();
+    });
+
+    // Disconnect socket -> Redux ui.socketStatus updates and neutral Reconnecting... banner appears
+    act(() => {
+      socket.disconnect();
+    });
+
+    await waitFor(() => {
+      expect(store.getState().ui.socketStatus).toBe("disconnected");
+      expect(screen.getByText("Offline")).toBeDefined();
+      const banner = screen.getByRole("status");
+      expect(banner.textContent).toBe("Reconnecting...");
+      expect(banner.className).toContain("bg-neutral-100");
+    });
+
+    // Sending while disconnected immediately shows failed state with Retry
+    const input = screen.getByLabelText("Message input");
+    fireEvent.change(input, { target: { value: "Are rooms available?" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText("Are rooms available?")).toBeDefined();
+      expect(screen.getByText("Failed to send")).toBeDefined();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
+    });
+
+    // Reconnect -> banner disappears, Retry sends and deduplicates if ack + message:new both arrive
+    act(() => {
+      socket.connect();
+    });
+
+    await waitFor(() => {
+      expect(store.getState().ui.socketStatus).toBe("connected");
+      expect(screen.queryByText("Reconnecting...")).toBeNull();
+      expect(screen.getByText("Online")).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Failed to send")).toBeNull();
+      expect(screen.getAllByText("Are rooms available?")).toHaveLength(1);
+    });
+
+    // Duplicate delivery of an incoming message with the same id must not create duplicate rows
+    const incoming: Message = {
+      id: 777,
+      conversationId: 1,
+      senderId: 2,
+      senderRole: "staff",
+      text: "Yes, Deluxe rooms are open.",
+      createdAt: new Date().toISOString(),
+    };
+
+    act(() => {
+      socket.simulateServerEvent("message:new", incoming);
+      socket.simulateServerEvent("message:new", incoming);
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Yes, Deluxe rooms are open.")).toHaveLength(1);
+    });
+  });
 });

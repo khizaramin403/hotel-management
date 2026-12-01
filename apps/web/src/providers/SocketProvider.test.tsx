@@ -18,12 +18,14 @@ import {
   selectUnreadByConversation,
   setActiveConversation,
 } from "@/store/slices/chatSlice";
+import { selectSocketStatus } from "@/store/slices/uiSlice";
 import { AppProviders } from "./AppProviders";
 import { SocketProvider, useSocket } from "./SocketProvider";
 
 function SocketStateProbe() {
   const socket = useSocket();
   const dispatch = useAppDispatch();
+  const socketStatus = useAppSelector(selectSocketStatus);
   const unreadByConversation = useAppSelector(selectUnreadByConversation);
   const totalUnread = useAppSelector(selectTotalUnreadCount);
   const typingByConversation = useAppSelector(selectTypingByConversation);
@@ -52,6 +54,7 @@ function SocketStateProbe() {
     <div>
       <span data-testid="has-socket">{socket ? "yes" : "no"}</span>
       <span data-testid="socket-connected">{isConnected ? "yes" : "no"}</span>
+      <span data-testid="ui-socket-status">{socketStatus}</span>
       <span data-testid="total-unread">{totalUnread}</span>
       <span data-testid="unread-1">{unreadByConversation[1] ?? 0}</span>
       <span data-testid="typing-1">{String(Boolean(typingByConversation[1]))}</span>
@@ -305,5 +308,46 @@ describe("SocketProvider and event wiring", () => {
     const finalMsgs = queryClient.getQueryData<MessagesListResult>(queryKeys.chat.messages(1));
     expect(finalMsgs?.data.length).toBe(4);
     expect(screen.getByTestId("unread-1").textContent).toBe("0");
+  });
+
+  it("tracks connection status in Redux ui slice across connect, disconnect, connect_error, and reconnect", () => {
+    const store = makeStore();
+    store.dispatch(
+      setAuthUser({
+        id: 1,
+        name: "Sara Khan",
+        email: "guest@example.com",
+        role: "guest",
+      }),
+    );
+    const queryClient = new QueryClient();
+    const mockSocket = new MockSocket();
+
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <SocketProvider client={mockSocket}>
+            <SocketStateProbe />
+          </SocketProvider>
+        </QueryClientProvider>
+      </Provider>,
+    );
+
+    expect(screen.getByTestId("ui-socket-status").textContent).toBe("connected");
+
+    act(() => {
+      mockSocket.disconnect();
+    });
+    expect(screen.getByTestId("ui-socket-status").textContent).toBe("disconnected");
+
+    act(() => {
+      mockSocket.connect();
+    });
+    expect(screen.getByTestId("ui-socket-status").textContent).toBe("connected");
+
+    act(() => {
+      mockSocket.simulateServerEvent("connect_error", new Error("Network error"));
+    });
+    expect(screen.getByTestId("ui-socket-status").textContent).toBe("disconnected");
   });
 });
