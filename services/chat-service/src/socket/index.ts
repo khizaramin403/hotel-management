@@ -3,6 +3,7 @@ import {
   AppError,
   createLogger,
   createRedis,
+  getQueue,
   parseAllowedOrigins,
   parseCookies,
   verifyAccessToken,
@@ -12,7 +13,10 @@ import {
 import {
   ERROR_CODE,
   idSchema,
+  JOB_NAME,
+  QUEUE_NAME,
   sendMessageSchema,
+  type ChatMessageJobPayload,
   type Conversation,
   type ErrorCode,
   type Message,
@@ -149,9 +153,14 @@ type ChatSocket = Socket<
   SocketData
 >;
 
+export interface ChatNotificationQueueLike {
+  add(name: "chat.message", data: ChatMessageJobPayload): Promise<unknown>;
+}
+
 export interface ChatSocketServerOptions {
   db: DbExecutor;
   conversationService?: ConversationService;
+  notificationQueue?: ChatNotificationQueueLike;
   allowedOrigins?: string | readonly string[];
   jwtAccessSecret?: string;
   logger?: Logger;
@@ -176,6 +185,10 @@ function normalizeOrigin(origin: string): string {
 
 export function conversationRoom(conversationId: number): string {
   return `conversation:${conversationId}`;
+}
+
+export function userRoom(userId: number): string {
+  return `user:${userId}`;
 }
 
 export const STAFF_ROOM = "staff";
@@ -273,6 +286,71 @@ export function createChatSocketServer(
 
   const activeCalls = new Map<number, ActiveCallState>();
 
+  let resolvedNotificationQueue: ChatNotificationQueueLike | null =
+    options.notificationQueue ?? null;
+  const getNotificationQueue = (): ChatNotificationQueueLike | null => {
+    if (resolvedNotificationQueue) {
+      return resolvedNotificationQueue;
+    }
+    if (process.env.NODE_ENV === "test") {
+      return null;
+    }
+    resolvedNotificationQueue = getQueue(QUEUE_NAME.NOTIFICATIONS, {
+      redisUrl: options.redisUrl,
+      logger,
+    }) as unknown as ChatNotificationQueueLike;
+    return resolvedNotificationQueue;
+  };
+
+  const enqueueOfflineChatNotification = async (
+    result: Awaited<ReturnType<ConversationService["sendMessage"]>>,
+    sender: AuthUser,
+  ): Promise<void> => {
+    const recipientUserId =
+      sender.role === "staff" || sender.role === "admin"
+        ? result.conversation.guestId
+        : result.conversation.staffId;
+    if (!recipientUserId || recipientUserId === sender.id) {
+      return;
+    }
+
+    try {
+      const recipientSockets = await io.in(userRoom(recipientUserId)).fetchSockets();
+      if (recipientSockets.length > 0) {
+        return;
+      }
+
+      const queue = getNotificationQueue();
+      if (!queue) {
+        return;
+      }
+
+      const normalizedText = result.message.text.replace(/\s+/g, " ").trim() || "New message";
+      const textPreview =
+        normalizedText.length > 200 ? `${normalizedText.slice(0, 197)}...` : normalizedText;
+
+      await queue.add(JOB_NAME.CHAT_MESSAGE, {
+        conversationId: result.message.conversationId,
+        messageId: result.message.id,
+        senderId: sender.id,
+        senderRole: sender.role,
+        senderName: sender.role === "guest" ? sender.name : sender.name || "Reception",
+        recipientUserId,
+        textPreview,
+      });
+    } catch (err: unknown) {
+      logger.warn(
+        {
+          err,
+          conversationId: result.message.conversationId,
+          messageId: result.message.id,
+          recipientUserId,
+        },
+        "failed enqueueing offline chat.message notification",
+      );
+    }
+  };
+
   // Authenticate connections using the httpOnly `access_token` cookie.
   io.use((socket, next) => {
     const cookies = parseCookies(socket.handshake.headers.cookie);
@@ -303,6 +381,7 @@ export function createChatSocketServer(
 
     const joinInitialRooms = async (): Promise<void> => {
       try {
+        await socket.join(userRoom(user.id));
         if (user.role === "guest") {
           const openConversation = await service.findOpenConversationForGuest(user.id);
           if (openConversation) {
@@ -402,6 +481,7 @@ export function createChatSocketServer(
 
         io.to(room).emit("message:new", result.message);
         io.to(STAFF_ROOM).emit("conversation:updated", result.conversation);
+        void enqueueOfflineChatNotification(result, user);
       } catch (err: unknown) {
         if (err instanceof AppError) {
           logger.warn(

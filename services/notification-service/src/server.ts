@@ -1,6 +1,7 @@
 import {
   closeAllQueues,
   createLogger,
+  createPool,
   getQueue,
   gracefulShutdown,
 } from "@hotel/service-kit";
@@ -13,11 +14,29 @@ function start(): void {
   const env = getEnv();
   const logger = createLogger("notification-service", { level: env.LOG_LEVEL });
 
+  if (!env.DATABASE_URL) {
+    logger.error("DATABASE_URL is required to start notification-service");
+    process.exit(1);
+  }
+
+  const pool = createPool({
+    connectionString: env.DATABASE_URL,
+    schema: "notifications",
+    logger,
+  });
+
   // Register BullMQ queues with configured retry/retention defaults.
   getQueue(QUEUE_NAME.NOTIFICATIONS, { redisUrl: env.REDIS_URL, logger });
   getQueue(QUEUE_NAME.MAINTENANCE, { redisUrl: env.REDIS_URL, logger });
 
   const app = createApp({
+    db: pool,
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    vapidConfig: {
+      publicKey: env.VAPID_PUBLIC_KEY,
+      privateKey: env.VAPID_PRIVATE_KEY,
+      subject: env.VAPID_SUBJECT,
+    },
     trustProxy: env.trustProxy,
     allowedOrigins: env.ALLOWED_ORIGINS,
     logger,
@@ -34,10 +53,10 @@ function start(): void {
         ? "notification-service port already in use"
         : "notification-service server error",
     );
-    void closeAllQueues().finally(() => process.exit(1));
+    void Promise.allSettled([closeAllQueues(), pool.end()]).finally(() => process.exit(1));
   });
 
-  gracefulShutdown(server, [() => closeAllQueues()], { logger });
+  gracefulShutdown(server, [() => closeAllQueues(), () => pool.end()], { logger });
 }
 
 start();

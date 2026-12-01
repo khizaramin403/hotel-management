@@ -5,16 +5,20 @@ module.exports = {
   roots: ["<rootDir>/src"],
   testMatch: ["**/*.test.ts"],
   clearMocks: true,
+  transformIgnorePatterns: [
+    "node_modules/(?!.*(?:web-push|https-proxy-agent|agent-base|proxy-agent-negotiate))",
+  ],
   transform: {
-    "^.+\\.tsx?$": [
+    "^.+\\.[tj]sx?$": [
       "ts-jest",
       {
         tsconfig: {
-          rootDir: "src",
+          rootDir: ".",
           module: "CommonJS",
           moduleResolution: "Node",
           ignoreDeprecations: "6.0",
           types: ["node", "jest"],
+          allowJs: true,
           esModuleInterop: true,
           strict: true,
           noUncheckedIndexedAccess: true,

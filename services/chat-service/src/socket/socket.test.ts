@@ -692,4 +692,76 @@ describe("chat-service Socket.IO server", () => {
     })) as { error: { code: string } };
     expect(oversizedIceRes.error.code).toBe(ERROR_CODE.VALIDATION_ERROR);
   });
+
+  it("enqueues chat.message push job only when the recipient is offline", async () => {
+    const queueAdd = jest.fn(async () => ({ id: "job-1" }));
+    const offlineServer = http.createServer();
+    const offlineStore = createInMemoryConversationService();
+    offlineStore.seedConversation({
+      id: 301,
+      guestId: 1001,
+      guestName: "Alice Guest",
+      staffId: 2001,
+      status: "open",
+      lastMessage: null,
+      unreadCount: 0,
+    });
+
+    const handle = createChatSocketServer(offlineServer, {
+      db: {} as Pool,
+      conversationService: offlineStore.service,
+      notificationQueue: { add: queueAdd },
+      allowedOrigins: "http://localhost:3000,http://localhost:8080",
+      jwtAccessSecret: TEST_ACCESS_SECRET,
+      logger,
+      useRedisAdapter: false,
+    });
+
+    await new Promise<void>((resolve) => {
+      offlineServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const addr = offlineServer.address() as AddressInfo;
+    const url = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const staffToken = signTestAccessJwt({ id: 2001, role: "staff", name: "Reception Staff" });
+      const staffSocket = await connectSocket(url, `access_token=${staffToken}`);
+      openClients.push(staffSocket);
+
+      // Guest 1001 is offline -> message:send by staff enqueues chat.message
+      await staffSocket.emitWithAck("message:send", {
+        conversationId: 301,
+        text: "Welcome! Check-in opens at 2 PM.",
+      });
+      await new Promise((r) => setTimeout(r, 40));
+
+      expect(queueAdd).toHaveBeenCalledTimes(1);
+      expect(queueAdd).toHaveBeenCalledWith(
+        "chat.message",
+        expect.objectContaining({
+          conversationId: 301,
+          senderId: 2001,
+          senderRole: "staff",
+          recipientUserId: 1001,
+          textPreview: "Welcome! Check-in opens at 2 PM.",
+        }),
+      );
+
+      // Now guest 1001 comes online -> message:send by staff should not enqueue push
+      const guestToken = signTestAccessJwt({ id: 1001, role: "guest", name: "Alice Guest" });
+      const guestSocket = await connectSocket(url, `access_token=${guestToken}`);
+      openClients.push(guestSocket);
+
+      await staffSocket.emitWithAck("message:send", {
+        conversationId: 301,
+        text: "Can I help with luggage?",
+      });
+      await new Promise((r) => setTimeout(r, 40));
+
+      expect(queueAdd).toHaveBeenCalledTimes(1);
+    } finally {
+      await handle.close();
+      await new Promise<void>((resolve) => offlineServer.close(() => resolve()));
+    }
+  });
 });

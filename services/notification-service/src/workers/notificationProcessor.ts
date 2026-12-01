@@ -10,6 +10,7 @@ import {
 } from "@hotel/shared";
 import { UnrecoverableError, Worker, type ConnectionOptions, type Job } from "bullmq";
 import type Redis from "ioredis";
+import type { PushService } from "../services/pushService";
 import type { Mailer } from "../services/mailer";
 import {
   renderBookingCancelledEmail,
@@ -19,6 +20,7 @@ import {
 export interface NotificationProcessorDeps {
   mailer: Mailer;
   logger: Logger;
+  pushService?: PushService;
 }
 
 export interface MaintenanceProcessorDeps {
@@ -51,19 +53,35 @@ export async function processNotificationJob(
           { jobName, bookingId: payload.bookingId },
           "skipping confirmation email: missing guestEmail",
         );
-        return;
+      } else {
+        const rendered = renderBookingConfirmedEmail(payload);
+        await deps.mailer.sendMail({
+          to: payload.guestEmail,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        });
+        deps.logger.info(
+          { jobName, bookingId: payload.bookingId, to: payload.guestEmail },
+          "sent booking confirmation email",
+        );
       }
-      const rendered = renderBookingConfirmedEmail(payload);
-      await deps.mailer.sendMail({
-        to: payload.guestEmail,
-        subject: rendered.subject,
-        html: rendered.html,
-        text: rendered.text,
-      });
-      deps.logger.info(
-        { jobName, bookingId: payload.bookingId, to: payload.guestEmail },
-        "sent booking confirmation email",
-      );
+
+      if (deps.pushService) {
+        try {
+          await deps.pushService.sendPushToUser(payload.userId, {
+            title: "Booking confirmed - Grand Hotel",
+            body: `Booking BK-${payload.bookingId} (${payload.roomType} ${payload.roomNumber}) is confirmed.`,
+            url: "/my-bookings",
+            tag: `booking-${payload.bookingId}`,
+          });
+        } catch (err: unknown) {
+          deps.logger.error(
+            { err, jobName, bookingId: payload.bookingId, userId: payload.userId },
+            "failed sending booking confirmation push",
+          );
+        }
+      }
       return;
     }
 
@@ -92,6 +110,18 @@ export async function processNotificationJob(
 
     case JOB_NAME.CHAT_MESSAGE: {
       const payload = parseOrUnrecoverable(chatMessageJobSchema, rawData, jobName);
+      if (deps.pushService) {
+        const targetUrl = payload.senderRole === "guest" ? "/dashboard/chat" : "/chat";
+        const summary = await deps.pushService.sendPushToUser(payload.recipientUserId, {
+          title: `New message from ${payload.senderName}`,
+          body: payload.textPreview,
+          url: targetUrl,
+          tag: `chat-${payload.conversationId}`,
+        });
+        if (summary.failed > 0 && summary.sent === 0 && summary.lastError) {
+          throw summary.lastError;
+        }
+      }
       deps.logger.info(
         {
           jobName,
@@ -146,6 +176,7 @@ export interface CreateWorkerOptions {
 
 export interface CreateNotificationWorkerOptions extends CreateWorkerOptions {
   mailer: Mailer;
+  pushService?: PushService;
 }
 
 /** Creates the BullMQ worker listening on the `notifications` queue. */
@@ -158,6 +189,7 @@ export function createNotificationWorker(
       await processNotificationJob(job.name, job.data, {
         mailer: options.mailer,
         logger: options.logger,
+        pushService: options.pushService,
       });
     },
     {

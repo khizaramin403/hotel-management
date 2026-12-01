@@ -13,8 +13,15 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { parseTrustProxy, type TrustProxySetting } from "./config/env";
+import type { DbExecutor } from "./models/types";
+import { createNotificationRouter } from "./routes/index";
+import { createPushService, type PushService, type VapidConfig } from "./services/pushService";
 
 export interface NotificationAppOptions {
+  db?: DbExecutor;
+  pushService?: PushService;
+  vapidConfig?: VapidConfig;
+  jwtAccessSecret?: string;
   trustProxy?: TrustProxySetting;
   allowedOrigins?: string | readonly string[];
   logger?: Logger;
@@ -76,6 +83,30 @@ export function createApp(options: NotificationAppOptions = {}): express.Express
   });
 
   app.use(originCheck(allowedOrigins));
+
+  const resolvedPushService =
+    options.pushService ??
+    (options.db
+      ? createPushService({
+          db: options.db,
+          vapidConfig: options.vapidConfig ?? {
+            publicKey: process.env.VAPID_PUBLIC_KEY,
+            privateKey: process.env.VAPID_PRIVATE_KEY,
+            subject: process.env.VAPID_SUBJECT,
+          },
+          logger,
+        })
+      : null);
+
+  if (resolvedPushService) {
+    app.use(
+      "/api/v1/notifications",
+      createNotificationRouter(resolvedPushService, {
+        accessSecret: options.jwtAccessSecret,
+      }),
+    );
+  }
+
   app.use(healthRouter("notification-service"));
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));

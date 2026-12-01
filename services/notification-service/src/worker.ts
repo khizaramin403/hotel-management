@@ -1,20 +1,40 @@
 import {
   closeAllQueues,
   createLogger,
+  createPool,
   createQueueConnection,
   getQueue,
 } from "@hotel/service-kit";
 import { QUEUE_NAME } from "@hotel/shared";
 import { getEnv, loadRootEnv } from "./config/env";
 import { createMailer } from "./services/mailer";
-import {
-  createNotificationWorker,
-} from "./workers/notificationProcessor";
+import { createPushService } from "./services/pushService";
+import { createNotificationWorker } from "./workers/notificationProcessor";
 
 function startWorker(): void {
   loadRootEnv();
   const env = getEnv();
   const logger = createLogger("notification-worker", { level: env.LOG_LEVEL });
+
+  const pool = env.DATABASE_URL
+    ? createPool({
+        connectionString: env.DATABASE_URL,
+        schema: "notifications",
+        logger,
+      })
+    : null;
+
+  const pushService = pool
+    ? createPushService({
+        db: pool,
+        vapidConfig: {
+          publicKey: env.VAPID_PUBLIC_KEY,
+          privateKey: env.VAPID_PRIVATE_KEY,
+          subject: env.VAPID_SUBJECT,
+        },
+        logger,
+      })
+    : undefined;
 
   const connection = createQueueConnection(env.REDIS_URL, logger);
   const mailer = createMailer({
@@ -30,11 +50,16 @@ function startWorker(): void {
   const notificationWorker = createNotificationWorker({
     connection,
     mailer,
+    pushService,
     logger,
   });
 
   logger.info(
-    { smtpHost: env.SMTP_HOST, smtpPort: env.SMTP_PORT },
+    {
+      smtpHost: env.SMTP_HOST,
+      smtpPort: env.SMTP_PORT,
+      webPushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && pool),
+    },
     "notification-service workers started",
   );
 
@@ -49,6 +74,7 @@ function startWorker(): void {
     await Promise.allSettled([
       notificationWorker.close(),
       closeAllQueues(),
+      ...(pool ? [pool.end()] : []),
     ]);
     mailer.close();
     await connection.quit().catch(() => {

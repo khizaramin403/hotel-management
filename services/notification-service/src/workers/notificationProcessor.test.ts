@@ -3,6 +3,7 @@ import { JOB_NAME } from "@hotel/shared";
 import { UnrecoverableError } from "bullmq";
 import type { Transporter } from "nodemailer";
 import { createMailer } from "../services/mailer";
+import type { PushPayload, PushService, SendPushSummary } from "../services/pushService";
 import {
   renderBookingCancelledEmail,
   renderBookingConfirmedEmail,
@@ -226,5 +227,97 @@ describe("notificationProcessor with mocked transport", () => {
     expect(succeeded).toBe(true);
     expect(sendMail).toHaveBeenCalledTimes(3);
     expect(recordedBackoffMs).toEqual([1000, 2000]);
+  });
+
+  it("sends web push on booking.confirmed and chat.message jobs and retries failed chat pushes", async () => {
+    const { transport, sendMail } = createMockTransport();
+    const mailer = createMailer(
+      { host: "localhost", port: 1025, from: "noreply@hotel.local" },
+      transport,
+    );
+
+    const sendPushToUser = jest.fn<Promise<SendPushSummary>, [number, PushPayload]>(async () => ({
+      attempted: 1,
+      sent: 1,
+      removed: 0,
+      failed: 0,
+      lastError: null,
+    }));
+    const pushService = {
+      getPublicKey: jest.fn(),
+      subscribe: jest.fn(),
+      unsubscribe: jest.fn(),
+      sendPushToUser,
+    } as unknown as PushService;
+
+    await processNotificationJob(
+      JOB_NAME.BOOKING_CONFIRMED,
+      {
+        bookingId: 501,
+        userId: 12,
+        guestName: "Sara Khan",
+        guestEmail: "sara@example.com",
+        roomNumber: "204",
+        roomType: "Deluxe",
+        checkIn: "2026-12-10",
+        checkOut: "2026-12-12",
+        nights: 2,
+        totalPrice: 33000,
+      },
+      { mailer, pushService, logger },
+    );
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendPushToUser).toHaveBeenCalledWith(12, {
+      title: "Booking confirmed - Grand Hotel",
+      body: "Booking BK-501 (Deluxe 204) is confirmed.",
+      url: "/my-bookings",
+      tag: "booking-501",
+    });
+
+    await processNotificationJob(
+      JOB_NAME.CHAT_MESSAGE,
+      {
+        conversationId: 8,
+        messageId: 44,
+        senderId: 2,
+        senderRole: "staff",
+        senderName: "Reception",
+        recipientUserId: 12,
+        textPreview: "Your room is ready.",
+      },
+      { mailer, pushService, logger },
+    );
+
+    expect(sendPushToUser).toHaveBeenCalledWith(12, {
+      title: "New message from Reception",
+      body: "Your room is ready.",
+      url: "/chat",
+      tag: "chat-8",
+    });
+
+    sendPushToUser.mockResolvedValueOnce({
+      attempted: 1,
+      sent: 0,
+      removed: 0,
+      failed: 1,
+      lastError: new Error("Push gateway unavailable"),
+    });
+
+    await expect(
+      processNotificationJob(
+        JOB_NAME.CHAT_MESSAGE,
+        {
+          conversationId: 8,
+          messageId: 45,
+          senderId: 12,
+          senderRole: "guest",
+          senderName: "Sara Khan",
+          recipientUserId: 2,
+          textPreview: "Thank you!",
+        },
+        { mailer, pushService, logger },
+      ),
+    ).rejects.toThrow("Push gateway unavailable");
   });
 });
