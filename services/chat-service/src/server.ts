@@ -1,5 +1,5 @@
 import http from "node:http";
-import { createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
+import { closeAllQueues, createLogger, createPool, gracefulShutdown } from "@hotel/service-kit";
 import { createApp } from "./app";
 import { getEnv, loadRootEnv } from "./config/env";
 import { createChatSocketServer } from "./socket";
@@ -48,10 +48,16 @@ function start(): void {
         ? "chat-service port already in use"
         : "chat-service server error",
     );
-    void Promise.allSettled([socketServer.close(), pool.end()]).finally(() => process.exit(1));
+    void Promise.allSettled([socketServer.close(), closeAllQueues(), pool.end()]).finally(() =>
+      process.exit(1),
+    );
   });
 
-  gracefulShutdown(server, [() => socketServer.close(), () => pool.end()], { logger });
+  gracefulShutdown(
+    server,
+    [() => socketServer.close(), () => closeAllQueues(), () => pool.end()],
+    { logger },
+  );
 }
 
 start();
