@@ -94,6 +94,8 @@ describe("room-service app scaffold", () => {
       REDIS_URL: "redis://localhost:6379",
       JWT_ACCESS_SECRET: "a-very-long-secret-for-env-parsing",
       INTERNAL_KEY: "internal-test-key-123456",
+      S3_ACCESS_KEY: "prod-s3-access-key",
+      S3_SECRET_KEY: "prod-s3-secret-key",
     });
 
     expect(parsed.port).toBe(4002);

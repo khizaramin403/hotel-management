@@ -94,6 +94,7 @@ describe("chat-service app scaffold", () => {
       PORT: "4004",
       DATABASE_URL: "postgres://user:pass@localhost:5432/hotel",
       JWT_ACCESS_SECRET: "a-very-long-secret-for-env-parsing",
+      TURN_SECRET: "prod-turn-secret-for-env-parsing",
     });
 
     expect(parsed.port).toBe(4004);
