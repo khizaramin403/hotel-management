@@ -73,6 +73,7 @@ export {
   resolveGitRelease,
   scrubSentryEvent,
   type InitSentryOptions,
+  type SentryClientLike,
 } from "./sentry";
 export { gracefulShutdown, type GracefulShutdownOptions, type ShutdownCloser } from "./shutdown";
 export type { AuthUser } from "./types";

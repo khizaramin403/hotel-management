@@ -8,7 +8,7 @@ describe("Pino logger audit", () => {
     expect(getDefaultLogLevel("test")).toBe("silent");
     expect(getDefaultLogLevel("development")).toBe("debug");
     expect(getDefaultLogLevel("production")).toBe("info");
-    expect(getDefaultLogLevel(undefined)).toBe("info");
+    expect(getDefaultLogLevel("staging")).toBe("info");
   });
 
   it("redacts cookies, authorization headers, and password fields", () => {

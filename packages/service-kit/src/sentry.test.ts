@@ -1,10 +1,10 @@
-import * as Sentry from "@sentry/node";
 import {
   closeSentry,
   initSentry,
   isSentryEnabled,
   resolveGitRelease,
   scrubSentryEvent,
+  type SentryClientLike,
 } from "./sentry";
 
 describe("service-kit Sentry integration", () => {
@@ -20,40 +20,52 @@ describe("service-kit Sentry integration", () => {
     else process.env.SENTRY_RELEASE = prevRelease;
     if (prevSha === undefined) delete process.env.GIT_SHA;
     else process.env.GIT_SHA = prevSha;
-    jest.restoreAllMocks();
   });
 
   it("stays disabled when SENTRY_DSN is empty or unset", () => {
     process.env.SENTRY_DSN = "";
-    const initSpy = jest.spyOn(Sentry, "init");
+    const initMock = jest.fn();
+    const fakeClient: SentryClientLike = {
+      init: initMock as unknown as SentryClientLike["init"],
+      withScope: jest.fn() as unknown as SentryClientLike["withScope"],
+      captureException: jest.fn() as unknown as SentryClientLike["captureException"],
+      close: jest.fn().mockResolvedValue(true) as unknown as SentryClientLike["close"],
+    };
 
-    const enabled = initSentry({ serviceName: "auth-service" });
+    const enabled = initSentry({ serviceName: "auth-service", sentryClient: fakeClient });
     expect(enabled).toBe(false);
     expect(isSentryEnabled()).toBe(false);
-    expect(initSpy).not.toHaveBeenCalled();
+    expect(initMock).not.toHaveBeenCalled();
   });
 
-  it("initializes Sentry with git release tag and sendDefaultPii=false when DSN is provided", () => {
+  it("initializes Sentry with git release tag when DSN is provided", () => {
     delete process.env.SENTRY_RELEASE;
     delete process.env.GIT_SHA;
-    const initSpy = jest.spyOn(Sentry, "init").mockImplementation(() => undefined as never);
+    const initMock = jest.fn();
+    const fakeClient: SentryClientLike = {
+      init: initMock as unknown as SentryClientLike["init"],
+      withScope: jest.fn() as unknown as SentryClientLike["withScope"],
+      captureException: jest.fn() as unknown as SentryClientLike["captureException"],
+      close: jest.fn().mockResolvedValue(true) as unknown as SentryClientLike["close"],
+    };
 
     const enabled = initSentry({
       serviceName: "booking-service",
       dsn: "https://public@example.ingest.sentry.io/1",
       environment: "production",
+      sentryClient: fakeClient,
     });
 
     expect(enabled).toBe(true);
     expect(isSentryEnabled()).toBe(true);
-    expect(initSpy).toHaveBeenCalledTimes(1);
-    const config = initSpy.mock.calls[0]?.[0];
-    expect(config?.dsn).toBe("https://public@example.ingest.sentry.io/1");
-    expect(config?.environment).toBe("production");
-    expect(typeof config?.beforeSend).toBe("function");
+    expect(initMock).toHaveBeenCalledTimes(1);
+    const config = initMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(config.dsn).toBe("https://public@example.ingest.sentry.io/1");
+    expect(config.environment).toBe("production");
+    expect(typeof config.beforeSend).toBe("function");
     const gitRelease = resolveGitRelease();
     if (gitRelease) {
-      expect(config?.release).toBe(gitRelease);
+      expect(config.release).toBe(gitRelease);
     }
   });
 

@@ -2,11 +2,19 @@ import { execSync } from "node:child_process";
 import * as Sentry from "@sentry/node";
 import { setErrorReporter } from "./errorHandler";
 
+export interface SentryClientLike {
+  init: typeof Sentry.init;
+  withScope: typeof Sentry.withScope;
+  captureException: typeof Sentry.captureException;
+  close: typeof Sentry.close;
+}
+
 export interface InitSentryOptions {
   serviceName: string;
   dsn?: string;
   environment?: string;
   release?: string;
+  sentryClient?: SentryClientLike;
 }
 
 const SENSITIVE_HEADER_KEYS = new Set([
@@ -33,6 +41,7 @@ const SENSITIVE_FIELD_KEYS = new Set([
 const REDACTED = "[REDACTED]";
 
 let sentryInitialized = false;
+let activeSentryClient: SentryClientLike = Sentry;
 let cachedGitSha: string | null | undefined;
 
 /** Resolves the release tag from env (`SENTRY_RELEASE`/`GIT_SHA`) or `git rev-parse --short HEAD`. */
@@ -123,6 +132,7 @@ export function scrubSentryEvent<T extends Record<string, unknown>>(event: T): T
 
 /** Initializes Sentry for a backend service when `SENTRY_DSN` is non-empty; no-ops otherwise. */
 export function initSentry(options: InitSentryOptions): boolean {
+  const client = options.sentryClient ?? Sentry;
   const dsn = (options.dsn ?? process.env.SENTRY_DSN ?? "").trim();
   if (!dsn) {
     sentryInitialized = false;
@@ -132,7 +142,8 @@ export function initSentry(options: InitSentryOptions): boolean {
   const environment = options.environment ?? process.env.NODE_ENV ?? "development";
   const release = options.release ?? resolveGitRelease();
 
-  Sentry.init({
+  activeSentryClient = client;
+  client.init({
     dsn,
     environment,
     ...(release ? { release } : {}),
@@ -144,7 +155,7 @@ export function initSentry(options: InitSentryOptions): boolean {
   sentryInitialized = true;
 
   setErrorReporter((err, ctx) => {
-    Sentry.withScope((scope) => {
+    client.withScope((scope) => {
       scope.setTag("service", options.serviceName);
       if (ctx.requestId) {
         scope.setTag("requestId", ctx.requestId);
@@ -155,7 +166,7 @@ export function initSentry(options: InitSentryOptions): boolean {
         path: ctx.path,
         statusCode: ctx.statusCode,
       });
-      Sentry.captureException(err);
+      client.captureException(err);
     });
   });
 
@@ -170,7 +181,7 @@ export function captureException(
   if (!sentryInitialized) {
     return;
   }
-  Sentry.withScope((scope) => {
+  activeSentryClient.withScope((scope) => {
     if (context.serviceName) {
       scope.setTag("service", context.serviceName);
     }
@@ -180,7 +191,7 @@ export function captureException(
     if (context.extra) {
       scope.setExtras(scrubValue(context.extra) as Record<string, unknown>);
     }
-    Sentry.captureException(err);
+    activeSentryClient.captureException(err);
   });
 }
 
@@ -189,9 +200,11 @@ export async function closeSentry(timeoutMs = 2_000): Promise<void> {
   if (!sentryInitialized) {
     return;
   }
+  const client = activeSentryClient;
   sentryInitialized = false;
+  activeSentryClient = Sentry;
   setErrorReporter(null);
-  await Sentry.close(timeoutMs).catch(() => {});
+  await client.close(timeoutMs).catch(() => {});
 }
 
 export function isSentryEnabled(): boolean {
