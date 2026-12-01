@@ -18,6 +18,8 @@
     "check:env": "tsx scripts/check-env.ts",
     "contract:check": "tsx scripts/contract-check.ts",
     "postman:run": "tsx scripts/postman-run.ts",
+    "backup:db": "tsx scripts/backup-db.ts",
+    "restore:db": "tsx scripts/restore-db.ts",
     "seed:auth": "tsx scripts/seed-auth.ts",
     "seed:rooms": "tsx scripts/seed-rooms.ts",
     "seed:images": "tsx scripts/seed-images.ts",

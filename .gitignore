@@ -15,6 +15,9 @@ coverage/
 # Logs
 *.log
 
+# Backups
+backups/
+
 # OS files
 .DS_Store
 Thumbs.db
