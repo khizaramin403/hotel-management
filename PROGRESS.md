@@ -101,3 +101,4 @@ Step list and prompts: PROMPTS.md and the PHASE*_PROMPTS.md files.
 2026-12-02 | STEP 8.10 | manual check passed: EC2, RDS, Redis, S3, domain, HTTPS, and deploy workflow
 2026-12-02 | STEP 8.11 | Removed /design-check, added apps/web/.env.production, decoupled @/mocks from socket client, fixed Breadcrumb contrast and Account/mobile button accessible names to hit 100 Lighthouse accessibility, measured route first-load JS and p95 API latencies (7.87 ms GET /rooms, 43.08 ms POST /bookings), and passed web lint, typecheck, 56/56 tests, and build
 2026-12-02 | STEP 8.12 | Replaced README.md with Mermaid architecture, local setup, accounts, scripts, env tables, and doc links, and created docs/ARCHITECTURE.md detailing service schemas, auth/booking/payment/realtime/queue flows, security layers, and implemented vs design-only scalability
+2026-12-02 | STEP 8.13 | manual check passed: production Postman collection, smoke test, and backup restore
