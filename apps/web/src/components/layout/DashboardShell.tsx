@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,6 +43,13 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const sidebarCollapsed = useAppSelector(selectSidebarCollapsed);
   const mobileMenuOpen = useAppSelector(selectMobileMenuOpen);
   const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const contentScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTop = 0;
+    }
+  }, [pathname]);
 
   const navItems = getDashboardNavItems(user?.role);
   const matchedItem = matchDashboardNavItem(pathname);
@@ -143,8 +150,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
   );
 
   return (
-    <Layout className="!min-h-screen bg-canvas">
-      <div className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 lg:self-start">
+    <Layout className="!h-dvh !overflow-hidden bg-canvas">
+      <div className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:max-h-full lg:shrink-0 lg:self-start">
         <Sider
           width={240}
           collapsedWidth={72}
@@ -188,8 +195,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
         {renderSidebarNav(false, () => dispatch(setMobileMenuOpen(false)))}
       </Drawer>
 
-      <Layout className="min-w-0 bg-canvas">
-        <Header className="flex h-16 items-center justify-between border-b border-line !px-4 lg:!px-6">
+      <Layout className="min-h-0 min-w-0 flex-1 !overflow-hidden bg-canvas">
+        <Header className="flex h-16 shrink-0 items-center justify-between border-b border-line !px-4 lg:!px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <Tooltip title="Open navigation menu">
@@ -239,9 +246,15 @@ export function DashboardShell({ children }: DashboardShellProps) {
           </div>
         </Header>
 
-        <Content className="min-w-0 flex-1 bg-canvas">
-          <div key={pathname} className="page-fade-in mx-auto w-full max-w-[1440px] p-4 lg:p-6">
-            {children}
+        <Content className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+          <div
+            ref={contentScrollRef}
+            data-testid="dashboard-scroll-container"
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            <div key={pathname} className="page-fade-in mx-auto w-full max-w-[1440px] p-4 lg:p-6">
+              {children}
+            </div>
           </div>
         </Content>
       </Layout>

@@ -46,7 +46,15 @@ describe("DashboardShell", () => {
     expect(stickyWrapper?.className).toContain("lg:sticky");
     expect(stickyWrapper?.className).toContain("lg:top-0");
     expect(stickyWrapper?.className).toContain("lg:h-screen");
+    expect(stickyWrapper?.className).toContain("lg:max-h-full");
     expect(stickyWrapper?.className).toContain("lg:self-start");
+
+    const outerLayout = stickyWrapper?.parentElement;
+    expect(outerLayout?.className).toContain("!h-dvh");
+    expect(outerLayout?.className).toContain("!overflow-hidden");
+
+    const scrollContainer = screen.getByTestId("dashboard-scroll-container");
+    expect(scrollContainer.className).toContain("overflow-y-auto");
 
     const collapseBtn = screen.getByRole("button", { name: "Collapse sidebar" });
     expect(sider?.contains(collapseBtn)).toBe(true);
