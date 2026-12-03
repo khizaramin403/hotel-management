@@ -222,6 +222,7 @@ services:
       <<: *service-env
       BOOKING_SERVICE_PORT: 3003
       ROOM_SERVICE_URL: http://room-service:3002
+      ENABLE_DEV_PAYMENT: ${ENABLE_DEV_PAYMENT:-false}
     expose:
       - "3003"
     depends_on:
