@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import type { Image } from "@hotel/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ROOM_IMAGE_CONTEXT_SIZE, resolveRoomImageSize, RoomImage } from "./RoomImage";
 
 const SAMPLE_IMAGE: Image = {
@@ -56,5 +56,27 @@ describe("RoomImage context sizing", () => {
       <RoomImage image={SAMPLE_IMAGE} context="hero" alt="Hero room" width={1600} height={900} />,
     );
     expect(screen.getByAltText("Hero room").getAttribute("src")).toContain("suite-1600.webp");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps static /images/* paths local even when NEXT_PUBLIC_IMAGE_BASE_URL points to MinIO", () => {
+    vi.stubEnv("NEXT_PUBLIC_IMAGE_BASE_URL", "http://localhost:9000/hotel-images");
+
+    render(
+      <RoomImage
+        src="/images/hero.webp"
+        context="hero"
+        alt="Grand Hotel hero"
+        width={1600}
+        height={900}
+      />,
+    );
+
+    const imgSrc = screen.getByAltText("Grand Hotel hero").getAttribute("src") ?? "";
+    expect(decodeURIComponent(imgSrc)).toContain("/images/hero.webp");
+    expect(decodeURIComponent(imgSrc)).not.toContain("localhost:9000");
   });
 });
