@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
   _skipAuthRefresh?: boolean;
+  _skipAuthRedirect?: boolean;
 }
 
 export interface ApiAuthHandlers {
@@ -18,6 +19,7 @@ export interface ApiAuthHandlers {
 let authHandlers: ApiAuthHandlers = {};
 let rateLimitHandler: ((error: ApiClientError) => void) | null = null;
 let refreshPromise: Promise<void> | null = null;
+let refreshShouldRedirect = false;
 let mockInitPromise: Promise<void> | null = null;
 
 export function configureApiAuthHandlers(handlers: ApiAuthHandlers): void {
@@ -80,10 +82,10 @@ function defaultRedirectToLogin(url: string): void {
   }
 }
 
-function handleRefreshFailure(): void {
+function handleRefreshFailure(shouldRedirect: boolean): void {
   authHandlers.onUnauthorized?.();
 
-  if (typeof window === "undefined") {
+  if (!shouldRedirect || typeof window === "undefined") {
     return;
   }
 
@@ -97,15 +99,29 @@ function handleRefreshFailure(): void {
   redirect(targetUrl);
 }
 
-function isRefreshRequest(config: RetryableRequestConfig): boolean {
+const SKIP_REFRESH_AUTH_PATHS = [
+  "/auth/refresh",
+  "/auth/login",
+  "/auth/register",
+  "/auth/logout",
+] as const;
+
+function isAuthRefreshSkipped(config: RetryableRequestConfig): boolean {
   if (config._skipAuthRefresh) {
     return true;
   }
-  const url = config.url ?? "";
-  return url === "/auth/refresh" || url.endsWith("/auth/refresh");
+  const url = (config.url ?? "").split("?")[0] ?? "";
+  return SKIP_REFRESH_AUTH_PATHS.some((path) => url === path || url.endsWith(path));
 }
 
-async function refreshAccessToken(client: AxiosInstance): Promise<void> {
+async function refreshAccessToken(
+  client: AxiosInstance,
+  shouldRedirectOnFailure: boolean,
+): Promise<void> {
+  if (shouldRedirectOnFailure) {
+    refreshShouldRedirect = true;
+  }
+
   if (!refreshPromise) {
     const refreshConfig: Partial<RetryableRequestConfig> = {
       _skipAuthRefresh: true,
@@ -115,11 +131,12 @@ async function refreshAccessToken(client: AxiosInstance): Promise<void> {
       .post("/auth/refresh", undefined, refreshConfig)
       .then(() => undefined)
       .catch((refreshError: unknown) => {
-        handleRefreshFailure();
+        handleRefreshFailure(refreshShouldRedirect);
         throw normalizeApiError(refreshError);
       })
       .finally(() => {
         refreshPromise = null;
+        refreshShouldRedirect = false;
       });
   }
 
@@ -150,12 +167,12 @@ apiClient.interceptors.response.use(
       axios.isAxiosError(error) &&
       error.config &&
       normalizedError.status === 401 &&
-      normalizedError.code === "TOKEN_EXPIRED"
+      (normalizedError.code === "TOKEN_EXPIRED" || normalizedError.code === "UNAUTHENTICATED")
     ) {
       const originalConfig = error.config as RetryableRequestConfig;
-      if (!originalConfig._retry && !isRefreshRequest(originalConfig)) {
+      if (!originalConfig._retry && !isAuthRefreshSkipped(originalConfig)) {
         originalConfig._retry = true;
-        await refreshAccessToken(apiClient);
+        await refreshAccessToken(apiClient, !originalConfig._skipAuthRedirect);
         return apiClient(originalConfig);
       }
     }

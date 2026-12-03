@@ -32,6 +32,7 @@ function start(): void {
     paymentWebhookSecret: env.PAYMENT_WEBHOOK_SECRET,
     roomServiceUrl: env.ROOM_SERVICE_URL,
     isProduction: env.NODE_ENV === "production",
+    enableDevPayment: env.enableDevPayment,
   });
 
   const server = app.listen(env.port, () => {

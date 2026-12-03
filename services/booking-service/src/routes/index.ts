@@ -38,6 +38,7 @@ export interface BookingRouterOptions {
   redis?: Redis;
   rateLimitPrefix?: string;
   isProduction?: boolean;
+  enableDevPayment?: boolean;
   logger?: Logger;
   controller?: BookingController;
 }
@@ -46,6 +47,8 @@ export interface BookingRouterOptions {
 export function createBookingRouter(db: DbExecutor, options: BookingRouterOptions = {}): Router {
   const router = Router();
   const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
+  const enableDevPayment =
+    options.enableDevPayment ?? (process.env.ENABLE_DEV_PAYMENT === "true" || !isProduction);
   const authenticate = createAuthenticate({ secret: options.accessSecret });
   const redisClient =
     options.redis && typeof options.redis.call === "function" ? options.redis : null;
@@ -84,7 +87,7 @@ export function createBookingRouter(db: DbExecutor, options: BookingRouterOption
     bookingController.handlePaymentWebhook,
   );
 
-  if (!isProduction) {
+  if (enableDevPayment) {
     router.post(
       "/dev/payments/:paymentId/simulate",
       limiters?.webhookLimiter ?? passThrough,

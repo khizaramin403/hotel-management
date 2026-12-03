@@ -457,8 +457,8 @@ describe("ImageUploader", () => {
       const savedImg = within(screen.getByTestId("room-photo-88")).getByAltText(
         "Room 201 photo 1",
       ) as HTMLImageElement;
-      expect(savedImg.getAttribute("src")).toContain(
-        encodeURIComponent("http://localhost:9000/hotel-images/rooms/8/photo.jpg"),
+      expect(decodeURIComponent(savedImg.getAttribute("src") ?? "")).toContain(
+        "http://localhost:9000/hotel-images/rooms/8/photo.jpg",
       );
     });
 

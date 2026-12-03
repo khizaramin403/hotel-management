@@ -38,6 +38,7 @@ export interface BookingAppOptions {
   roomClient?: RoomClient;
   hooks?: Partial<BookingLifecycleHooks>;
   isProduction?: boolean;
+  enableDevPayment?: boolean;
 }
 
 function normalizeOrigin(origin: string): string {
@@ -131,6 +132,7 @@ export function createApp(options: BookingAppOptions = {}): express.Express {
         accessSecret: options.jwtAccessSecret,
         redis: options.redis,
         isProduction: options.isProduction,
+        enableDevPayment: options.enableDevPayment,
         controller: bookingController,
       }),
     );

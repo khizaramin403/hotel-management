@@ -15,6 +15,7 @@ export const bookingEnvSchema = z.object({
   ROOM_SERVICE_URL: z.string().min(1).default("http://127.0.0.1:3002"),
   ALLOWED_ORIGINS: z.string().min(1).default("http://localhost:3000,http://localhost:8080"),
   TRUST_PROXY: z.string().optional(),
+  ENABLE_DEV_PAYMENT: z.enum(["true", "false"]).optional(),
   LOG_LEVEL: z.string().min(1).optional(),
 });
 
@@ -24,6 +25,7 @@ export type BookingEnv = Omit<z.infer<typeof bookingEnvSchema>, "LOG_LEVEL"> & {
   LOG_LEVEL: string;
   port: number;
   trustProxy: TrustProxySetting;
+  enableDevPayment: boolean;
 };
 
 /** Parses `TRUST_PROXY` env setting, defaulting to `1` in production and `false` otherwise. */
@@ -116,5 +118,8 @@ export function getEnv(source: Record<string, string | undefined> = process.env)
     LOG_LEVEL: parsed.LOG_LEVEL ?? getDefaultLogLevel(parsed.NODE_ENV),
     port: parsed.PORT ?? parsed.BOOKING_SERVICE_PORT,
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
+    enableDevPayment:
+      parsed.ENABLE_DEV_PAYMENT === "true" ||
+      (parsed.ENABLE_DEV_PAYMENT === undefined && parsed.NODE_ENV !== "production"),
   };
 }

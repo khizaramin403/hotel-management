@@ -548,6 +548,23 @@ describe("Payment start, signed webhook, and dev simulate endpoints", () => {
     expect(prodSimRes.status).toBe(404);
     expect(prodSimRes.body.error.code).toBe(ERROR_CODE.NOT_FOUND);
 
+    // Explicit opt-in flag allows demo simulate route when testing production stack locally
+    const prodEnabledApp = createApp({
+      db: pool,
+      allowedOrigins: "http://localhost:3000,http://localhost:8080",
+      logger: createLogger("booking-prod-sim-enabled-test", { level: "silent", pretty: false }),
+      jwtAccessSecret: TEST_ACCESS_SECRET,
+      paymentWebhookSecret: TEST_WEBHOOK_SECRET,
+      isProduction: true,
+      enableDevPayment: true,
+    });
+
+    const missingEnabledRes = await request(prodEnabledApp)
+      .post("/api/v1/bookings/dev/payments/999999999/simulate")
+      .send({ status: "paid" });
+    expect(missingEnabledRes.status).toBe(404);
+    expect(missingEnabledRes.body.error.code).toBe(ERROR_CODE.NOT_FOUND);
+
     // Default hook no-ops resolve cleanly.
     await expect(onBookingConfirmed(confirmed!)).resolves.toBeUndefined();
     await expect(onBookingCancelled(confirmed!)).resolves.toBeUndefined();

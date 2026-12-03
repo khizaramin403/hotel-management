@@ -36,6 +36,10 @@ export function buildImageUrl(
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const normalizedPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 
+  if (normalizedPath.startsWith("/images/")) {
+    return normalizedPath;
+  }
+
   if (normalizedBase.length > 0 && normalizedPath.startsWith(`${normalizedBase}/`)) {
     return normalizedPath;
   }

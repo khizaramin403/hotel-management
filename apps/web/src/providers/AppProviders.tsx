@@ -103,7 +103,7 @@ export function AppProviders({ children }: Readonly<{ children: ReactNode }>) {
       store.dispatch(setAuthLoading());
       try {
         await ensureMocksInitialized();
-        const user = await getMe();
+        const user = await getMe({ skipAuthRedirect: true });
         if (!cancelled) {
           store.dispatch(setAuthUser(user));
         }

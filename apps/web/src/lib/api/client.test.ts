@@ -175,6 +175,51 @@ describe("apiClient and endpoint wrappers", () => {
     expect(redirectToLogin).toHaveBeenCalledWith("/login?next=%2Fmy-bookings%3Ftab%3Dupcoming");
   });
 
+  it("refreshes silently on 401 UNAUTHENTICATED when access cookie expired and retries request", async () => {
+    let deleteAttempts = 0;
+    let refreshCalls = 0;
+
+    mock.onDelete("/auth/staff/4").reply(() => {
+      deleteAttempts += 1;
+      if (deleteAttempts === 1) {
+        return [
+          401,
+          { success: false, error: { code: "UNAUTHENTICATED", message: "Authentication required" } },
+        ];
+      }
+      return [204];
+    });
+    mock.onPost("/auth/refresh").reply(() => {
+      refreshCalls += 1;
+      return [200, { success: true, data: { user: SAMPLE_USER } }];
+    });
+
+    await apiClient.delete("/auth/staff/4");
+    expect(refreshCalls).toBe(1);
+    expect(deleteAttempts).toBe(2);
+  });
+
+  it("clears auth without redirecting when skipAuthRedirect bootstrap refresh fails", async () => {
+    const onUnauthorized = vi.fn();
+    const redirectToLogin = vi.fn();
+
+    window.history.pushState({}, "", "/");
+    configureApiAuthHandlers({ onUnauthorized, redirectToLogin });
+
+    mock.onGet("/auth/me").reply(401, {
+      success: false,
+      error: { code: "UNAUTHENTICATED", message: "Authentication required" },
+    });
+    mock.onPost("/auth/refresh").reply(401, {
+      success: false,
+      error: { code: "UNAUTHENTICATED", message: "Authentication required" },
+    });
+
+    await expect(getMe({ skipAuthRedirect: true })).rejects.toBeInstanceOf(ApiClientError);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(redirectToLogin).not.toHaveBeenCalled();
+  });
+
   it("normalizes network failures to NETWORK_ERROR", async () => {
     mock.onGet("/rooms").networkError();
 

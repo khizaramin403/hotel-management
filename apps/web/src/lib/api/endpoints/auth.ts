@@ -43,8 +43,15 @@ export async function logout(): Promise<void> {
   await apiClient.post("/auth/logout");
 }
 
-export async function getMe(): Promise<User> {
-  const response = await apiClient.get("/auth/me");
+export interface GetMeOptions {
+  skipAuthRedirect?: boolean;
+}
+
+export async function getMe(options?: GetMeOptions): Promise<User> {
+  const response = await apiClient.get(
+    "/auth/me",
+    options?.skipAuthRedirect ? ({ _skipAuthRedirect: true } as Record<string, unknown>) : undefined,
+  );
   const parsed = parseApiResponse(userEnvelopeSchema, response.data, "GET /auth/me");
   return parsed.data.user;
 }
