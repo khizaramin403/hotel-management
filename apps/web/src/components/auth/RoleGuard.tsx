@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { Role } from "@hotel/shared";
 import { Button, Skeleton } from "antd";
 import { ErrorState } from "@/components/ui";
-import { isDashboardRouteAllowed } from "@/lib/navigation";
+import { getPostLoginHome, isDashboardRouteAllowed } from "@/lib/navigation";
 import { useAppSelector } from "@/store/hooks";
 import { selectAuthStatus, selectAuthUser } from "@/store/slices/authSlice";
 
@@ -36,6 +36,11 @@ export function RoleGuard({ allowedRoles, enforceRouteRole = false, children }: 
 
   const isLoading = status === "idle" || status === "loading";
   const isLoggedOut = status === "unauthenticated" || (status === "authenticated" && !user);
+  const isStaffOrAdminGuestChatRedirect =
+    !isLoggedOut &&
+    user !== null &&
+    (user.role === "staff" || user.role === "admin") &&
+    (pathname === "/chat" || pathname.startsWith("/chat/"));
 
   useEffect(() => {
     if (!isLoggedOut) {
@@ -46,12 +51,21 @@ export function RoleGuard({ allowedRoles, enforceRouteRole = false, children }: 
     router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
   }, [isLoggedOut, pathname, router]);
 
-  if (isLoading || isLoggedOut || !user) {
+  useEffect(() => {
+    if (isStaffOrAdminGuestChatRedirect) {
+      router.replace("/dashboard/chat");
+    }
+  }, [isStaffOrAdminGuestChatRedirect, router]);
+
+  if (isLoading || isLoggedOut || !user || isStaffOrAdminGuestChatRedirect) {
     return <GuardLoadingSkeleton />;
   }
 
   const hasAllowedRole = allowedRoles.includes(user.role);
   const hasRouteAccess = enforceRouteRole ? isDashboardRouteAllowed(pathname, user.role) : true;
+  const isDashboardRole = user.role === "staff" || user.role === "admin";
+  const fallbackRoute = getPostLoginHome(user.role);
+  const fallbackLabel = isDashboardRole ? "Back to dashboard" : "Back to home";
 
   if (!hasAllowedRole || !hasRouteAccess) {
     return (
@@ -61,8 +75,8 @@ export function RoleGuard({ allowedRoles, enforceRouteRole = false, children }: 
           title="You do not have access"
           description="You do not have permission to view this page."
           action={
-            <Button type="primary" onClick={() => router.push("/")}>
-              Back to home
+            <Button type="primary" onClick={() => router.push(fallbackRoute)}>
+              {fallbackLabel}
             </Button>
           }
         />
