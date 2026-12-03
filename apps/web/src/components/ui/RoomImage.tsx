@@ -73,6 +73,8 @@ export function RoomImage({
     );
   }
 
+  const isExternalUrl = /^https?:\/\//i.test(resolvedSrc);
+
   return (
     <Image
       src={resolvedSrc}
@@ -81,6 +83,7 @@ export function RoomImage({
       height={height}
       sizes={sizes}
       preload={preload ?? priority}
+      unoptimized={isExternalUrl}
       placeholder="blur"
       blurDataURL={IMAGE_BLUR_DATA_URL}
       onError={() => setFailedSrc(resolvedSrc)}
