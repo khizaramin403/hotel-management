@@ -62,7 +62,7 @@ describe("RoleGuard", () => {
     });
   });
 
-  it("renders 403 Result with Back to home button when role is disallowed", () => {
+  it("renders 403 Result with Back to dashboard button when staff visits an admin-only route", () => {
     currentPathname = "/dashboard/rooms";
     window.history.replaceState({}, "", "/dashboard/rooms");
     const store = makeStore();
@@ -86,8 +86,35 @@ describe("RoleGuard", () => {
     expect(screen.queryByTestId("protected-content")).toBeNull();
     expect(screen.getByText("You do not have access")).toBeDefined();
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to home" }));
-    expect(mockPush).toHaveBeenCalledWith("/");
+    fireEvent.click(screen.getByRole("button", { name: "Back to dashboard" }));
+    expect(mockPush).toHaveBeenCalledWith("/dashboard/bookings");
+  });
+
+  it("redirects staff from guest /chat route to /dashboard/chat instead of showing 403", async () => {
+    currentPathname = "/chat";
+    window.history.replaceState({}, "", "/chat");
+    const store = makeStore();
+    store.dispatch(
+      setAuthUser({
+        id: 2,
+        name: "Reception Staff",
+        email: "staff@hotel.test",
+        role: "staff",
+      }),
+    );
+
+    render(
+      <Provider store={store}>
+        <RoleGuard allowedRoles={["guest"]}>
+          <div data-testid="protected-content">Guest chat</div>
+        </RoleGuard>
+      </Provider>,
+    );
+
+    expect(screen.queryByTestId("protected-content")).toBeNull();
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/dashboard/chat");
+    });
   });
 
   it("renders 403 Result when guest visits dashboard route", () => {
