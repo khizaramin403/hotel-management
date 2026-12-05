@@ -15,7 +15,7 @@ import type Redis from "ioredis";
 export const PENDING_EXPIRY_MS = 15 * 60 * 1000;
 
 export function buildExpireJobId(bookingId: number): string {
-  return `expire:${bookingId}`;
+  return `expire-${bookingId}`;
 }
 
 export interface BookingHookEmailContext {

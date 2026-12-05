@@ -247,7 +247,7 @@ describe("Booking queues, delayed expiry, and safety sweep", () => {
     },
   };
 
-  it("snapshots guest_email without returning it in API shape, schedules 15m expire:<id>, and enqueues booking.confirmed on payment", async () => {
+  it("snapshots guest_email without returning it in API shape, schedules 15m expire-<id>, and enqueues booking.confirmed on payment", async () => {
     const queues = createMockQueues();
     const { bookingsMap, bookingsRepo, paymentsRepo } = createInMemoryBookingRepos();
     const hooks = createBookingHooks({
@@ -283,7 +283,7 @@ describe("Booking queues, delayed expiry, and safety sweep", () => {
     expect("guestEmail" in created.booking).toBe(false);
     expect("guest_email" in created.booking).toBe(false);
 
-    // Delayed expiry job scheduled for 15 minutes with jobId expire:<bookingId>
+    // Delayed expiry job scheduled for 15 minutes with jobId expire-<bookingId>
     expect(queues.maintenanceAdded).toEqual([
       {
         name: JOB_NAME.BOOKING_EXPIRE,
@@ -309,7 +309,7 @@ describe("Booking queues, delayed expiry, and safety sweep", () => {
     expect(replayed.isReplay).toBe(true);
     expect(queues.maintenanceAdded).toHaveLength(1);
 
-    // Start payment + webhook paid -> confirms booking, enqueues booking.confirmed, removes expire:<id>
+    // Start payment + webhook paid -> confirms booking, enqueues booking.confirmed, removes expire-<id>
     const payment = await service.startPayment(guestUser, created.booking.id);
     const rawWebhook = Buffer.from(
       JSON.stringify({
@@ -340,9 +340,9 @@ describe("Booking queues, delayed expiry, and safety sweep", () => {
       },
       opts: undefined,
     });
-    expect(queues.maintenanceRemoved).toEqual([`expire:${created.booking.id}`]);
+    expect(queues.maintenanceRemoved).toEqual([`expire-${created.booking.id}`]);
 
-    // Cancelling confirmed booking enqueues booking.cancelled (refunded: true) and removes expire:<id>
+    // Cancelling confirmed booking enqueues booking.cancelled (refunded: true) and removes expire-<id>
     await service.cancelBooking(guestUser, created.booking.id);
     expect(queues.notificationsAdded).toHaveLength(2);
     expect(queues.notificationsAdded[1]).toEqual({
@@ -362,8 +362,8 @@ describe("Booking queues, delayed expiry, and safety sweep", () => {
       opts: undefined,
     });
     expect(queues.maintenanceRemoved).toEqual([
-      `expire:${created.booking.id}`,
-      `expire:${created.booking.id}`,
+      `expire-${created.booking.id}`,
+      `expire-${created.booking.id}`,
     ]);
   });
 
