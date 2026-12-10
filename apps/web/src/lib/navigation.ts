@@ -127,6 +127,7 @@ export function getPostLoginHome(role: Role): string {
   return "/";
 }
 
+/** Validates that a redirect target is a safe relative internal path without protocol-relative prefixes. */
 export function isSafeInternalPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) {
     return false;
