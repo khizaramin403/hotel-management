@@ -28,6 +28,7 @@ function GuardLoadingSkeleton() {
   );
 }
 
+/** Client-side route guard enforcing authentication and role permissions before rendering protected pages. */
 export function RoleGuard({ allowedRoles, enforceRouteRole = false, children }: RoleGuardProps) {
   const pathname = usePathname();
   const router = useRouter();
