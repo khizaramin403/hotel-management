@@ -2,6 +2,7 @@
 
 import { Skeleton } from "antd";
 
+/** Route-level loading fallback rendered by Next.js App Router during page transitions. */
 export default function Loading() {
   return (
     <div
