@@ -16,6 +16,7 @@ export interface ErrorStateProps {
   className?: string;
 }
 
+/** Renders user-facing error states as either a full Result panel or an inline Alert banner with optional retry. */
 export function ErrorState({
   title,
   description,
