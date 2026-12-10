@@ -2,6 +2,7 @@
 
 import { Skeleton } from "antd";
 
+/** Placeholder skeleton matching the RoomCard layout while room listings load. */
 export function RoomCardSkeleton() {
   return (
     <div
