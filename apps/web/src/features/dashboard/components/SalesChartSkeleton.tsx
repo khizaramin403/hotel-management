@@ -19,6 +19,7 @@ export interface SalesChartSkeletonProps {
   label?: string;
 }
 
+/** Accessible bar-chart skeleton placeholder displayed while dashboard sales data loads. */
 export function SalesChartSkeleton({ label = "Loading sales chart" }: SalesChartSkeletonProps) {
   return (
     <div
