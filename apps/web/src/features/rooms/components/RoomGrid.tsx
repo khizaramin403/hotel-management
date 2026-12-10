@@ -20,6 +20,7 @@ export interface RoomGridProps {
 const GRID_LAYOUT_CLASSES =
   "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6 2xl:grid-cols-4";
 
+/** Responsive grid displaying room cards, loading skeletons, or an empty state fallback. */
 export function RoomGrid({
   rooms = [],
   isLoading = false,
