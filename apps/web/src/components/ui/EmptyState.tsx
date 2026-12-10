@@ -12,6 +12,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
+/** Standardized empty-state container using Ant Design's Empty component with optional action slot. */
 export function EmptyState({ title, description, action, icon, className = "" }: EmptyStateProps) {
   return (
     <div className={`py-8 text-center ${className}`.trim()}>
