@@ -10,6 +10,7 @@ export const IMAGE_BLUR_DATA_URL = `data:image/svg+xml;utf8,${encodeURIComponent
   NEUTRAL_PLACEHOLDER_SVG,
 )}`;
 
+/** Returns the configured base URL for room images, defaulting to the local `/images` path. */
 export function getImageBaseUrl(): string {
   const envBase = process.env.NEXT_PUBLIC_IMAGE_BASE_URL?.trim();
   return envBase && envBase.length > 0 ? envBase : DEFAULT_IMAGE_BASE_URL;
